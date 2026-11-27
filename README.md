@@ -17,13 +17,9 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563eb?style=flat-square" alt="License: MIT" /></a>
 </p>
 
-<!-- TODO: 补充主预览图后取消注释（支持深浅主题自动切换）
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/hero-dark.webp" />
-  <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/hero-light.webp" />
-  <img src="assets/screenshots/hero-dark.webp" width="100%" alt="Antigravity Quantum Pixel Model Picker 界面预览" />
-</picture>
--->
+<p>
+  <img src="assets/screenshots/hero-dark.png" width="380" alt="Antigravity Quantum Pixel Model Picker 界面预览" />
+</p>
 
 </div>
 
@@ -68,11 +64,9 @@
 | **High** | 暖金星辉 (`#fbbf24` / `#d97706`) | 漂移 `-34.0 px/s` · 速率 `1.95` | 高速线性传输流，无蛇形摆动 |
 | **Extra / Ultra / Max** | 紫光谱色带（靛蓝 → 电蓝紫 → 量子紫 → 兰花紫 → 玫紫） | 漂移 `-40~-48 px/s` · 速率 `2.25~2.55` | 双前沿线性量子脉冲 + 强化高阶星闪（Star-Flash） |
 
-<!-- TODO: 补充四档静态拼图或动态演示 GIF / WebP
 <p align="center">
-  <img src="assets/screenshots/tiers-demo.webp" width="100%" alt="Low / Medium / High / Ultra 四档量子像素滑块动态演示" />
+  <img src="assets/screenshots/tiers-showcase.png" width="100%" alt="Low / Medium / High / Extra High 四档量子像素思考滑块实机截图" />
 </p>
--->
 
 ### 3. Orchestrator 双核规划与运行中锁定保护
 
