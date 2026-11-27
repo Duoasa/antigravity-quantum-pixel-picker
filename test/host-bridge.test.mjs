@@ -127,3 +127,29 @@ test('effort memory saves and restores per-model and orchestrator levels', () =>
   assert.equal(bridge.getRememberedEffort(mockWin, 'Gemini 4 Neon', true), '');
   assert.equal(bridge.getRememberedEffort(mockWin, 'Claude Opus 4.5', true), 'medium');
 });
+
+test('isModelTriggerLocked allows mid-turn switching on Antigravity v2.35+ while respecting true locks', () => {
+  const fakeCancelBtn = { hidden: false, style: {} };
+  const fakeBox = { querySelector: (sel) => (sel.includes('input-cancel-button') ? fakeCancelBtn : null) };
+
+  const unlockedMidTurnBtn = {
+    disabled: false,
+    className: 'flex cursor-pointer items-center',
+    hasAttribute: () => false,
+    getAttribute: (k) =>
+      k === 'aria-label'
+        ? 'Select model, current: Gemini 4 Neon Extra High. Applies to /btw and messages sent after this turn'
+        : null,
+    closest: () => fakeBox,
+  };
+  assert.equal(bridge.isModelTriggerLocked(unlockedMidTurnBtn, null), false);
+
+  const trulyLockedBtn = {
+    disabled: true,
+    className: 'flex cursor-not-allowed',
+    hasAttribute: (k) => k === 'disabled',
+    getAttribute: () => null,
+    closest: () => fakeBox,
+  };
+  assert.equal(bridge.isModelTriggerLocked(trulyLockedBtn, null), true);
+});

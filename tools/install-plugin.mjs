@@ -5,22 +5,61 @@ import path from 'node:path';
 import { ROOT_DIR, PORT_FILE, readDebugPort } from '../src/cdp-core.mjs';
 
 const PLUGIN_NAME = 'antigravity-quantum-pixel-picker';
-const PLUGINS_ROOT = path.join(os.homedir(), '.gemini', 'config', 'plugins');
+const SIDECAR_ID = `${PLUGIN_NAME}/daemon`;
+const CONFIG_ROOT = path.join(os.homedir(), '.gemini', 'config');
+const CONFIG_JSON_PATH = path.join(CONFIG_ROOT, 'config.json');
+const PLUGINS_ROOT = path.join(CONFIG_ROOT, 'plugins');
 const TARGET_DIR = path.join(PLUGINS_ROOT, PLUGIN_NAME);
 
 const COPY_ITEMS = ['plugin.json', 'package.json', 'assets', 'src', 'sidecars', 'tools'];
+
+function readGlobalConfig() {
+  try {
+    if (!fs.existsSync(CONFIG_JSON_PATH)) return {};
+    const parsed = JSON.parse(fs.readFileSync(CONFIG_JSON_PATH, 'utf8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return null;
+  }
+}
+
+function setSidecarEnabledInConfig(enabled) {
+  const cfg = readGlobalConfig();
+  if (cfg === null) {
+    console.warn(`[quantum-pixel-picker] Warning: could not parse ${CONFIG_JSON_PATH}; skipping sidecar auto-enable.`);
+    return false;
+  }
+  if (!cfg.sidecars || typeof cfg.sidecars !== 'object' || Array.isArray(cfg.sidecars)) {
+    cfg.sidecars = {};
+  }
+  if (enabled) {
+    cfg.sidecars[SIDECAR_ID] = { ...(cfg.sidecars[SIDECAR_ID] || {}), enabled: true };
+    delete cfg.sidecars['codex-model-picker/daemon'];
+  } else {
+    delete cfg.sidecars[SIDECAR_ID];
+  }
+  fs.mkdirSync(CONFIG_ROOT, { recursive: true });
+  const tmpPath = `${CONFIG_JSON_PATH}.tmp.${process.pid}`;
+  fs.writeFileSync(tmpPath, `${JSON.stringify(cfg, null, 2)}\n`, 'utf8');
+  fs.renameSync(tmpPath, CONFIG_JSON_PATH);
+  return true;
+}
 
 const args = new Set(process.argv.slice(2));
 
 if (args.has('--status')) {
   const installed = fs.existsSync(path.join(TARGET_DIR, 'plugin.json'));
+  const cfg = readGlobalConfig();
+  const sidecarEnabled = Boolean(cfg?.sidecars?.[SIDECAR_ID]?.enabled);
   const debugPort = readDebugPort(PORT_FILE);
   console.log(
     JSON.stringify(
       {
         pluginName: PLUGIN_NAME,
+        sidecarId: SIDECAR_ID,
         targetDir: TARGET_DIR,
         installed,
+        sidecarEnabled,
         portFile: PORT_FILE,
         debugPort,
       },
@@ -38,6 +77,7 @@ if (args.has('--uninstall')) {
   } else {
     console.log(`[quantum-pixel-picker] Plugin not installed at ${TARGET_DIR}`);
   }
+  setSidecarEnabledInConfig(false);
   process.exit(0);
 }
 
@@ -58,10 +98,14 @@ if (fs.existsSync(installedSidecarPath)) {
   } catch {}
 }
 
+// Enable plugin sidecar in ~/.gemini/config/config.json (Antigravity disables sidecars by default)
+const enabledSidecar = setSidecarEnabledInConfig(true);
+
 console.log(`[quantum-pixel-picker] Installed Antigravity plugin to:\n  ${TARGET_DIR}`);
+console.log(`[quantum-pixel-picker] Sidecar "${SIDECAR_ID}" enabled in ${CONFIG_JSON_PATH}: ${enabledSidecar}`);
 console.log(
   `\n下一步：\n` +
     `1. 确保 Antigravity 带 --remote-debugging-port=0 启动：\n` +
     `   open -a "/Applications/Antigravity.app" --args --remote-debugging-port=0\n` +
-    `2. Antigravity 会自动发现该插件并启动 Sidecar 守护进程；也可以直接运行 npm run inject 立即生效。`
+    `2. Antigravity 会自动拉起 Sidecar 守护进程并持续保活；也可运行 npm run inject 立即注入当前窗口。`
 );

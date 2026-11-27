@@ -218,15 +218,19 @@
     if (triggerBtn) {
       if (triggerBtn.disabled === true) return true;
       if (typeof triggerBtn.hasAttribute === 'function' && triggerBtn.hasAttribute('disabled')) return true;
+      let hint = '';
       if (typeof triggerBtn.getAttribute === 'function') {
         if (triggerBtn.getAttribute('aria-disabled') === 'true') return true;
         const dd = triggerBtn.getAttribute('data-disabled');
         if (dd !== null && dd !== undefined && dd !== 'false') return true;
-        const hint = `${triggerBtn.getAttribute('aria-label') || ''} ${triggerBtn.getAttribute('title') || ''}`;
+        hint = `${triggerBtn.getAttribute('aria-label') || ''} ${triggerBtn.getAttribute('title') || ''}`;
         if (/cannot be changed while.*running|运行中.*无法切换/i.test(hint)) return true;
       }
       const cls = typeof triggerBtn.className === 'string' ? triggerBtn.className : '';
       if (cls.includes('cursor-not-allowed')) return true;
+      // Antigravity v2.35+ allows model switching mid-turn (applies to /btw and next turn)
+      if (/\/btw\b|messages sent after this turn|下一轮/i.test(hint)) return false;
+      if (cls.includes('cursor-pointer')) return false;
     }
 
     const scope =
