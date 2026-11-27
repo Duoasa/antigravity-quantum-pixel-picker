@@ -1,0 +1,7 @@
+{
+  "name": "antigravity-quantum-pixel-picker",
+  "displayName": "Quantum Pixel Model Picker",
+  "description": "Native-aligned custom model selector for Antigravity with a WebGL2 quantum pixel thinking-level slider.",
+  "version": "0.1.0",
+  "logo": "assets/logo.svg"
+}

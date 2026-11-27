@@ -1,0 +1,35 @@
+{
+  "name": "antigravity-quantum-pixel-picker",
+  "version": "0.1.0",
+  "description": "Native-aligned custom model selector for Antigravity featuring a QuotaView-inspired WebGL2 quantum pixel thinking-level slider.",
+  "license": "MIT",
+  "author": "Duoasa",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Duoasa/antigravity-quantum-pixel-picker.git"
+  },
+  "homepage": "https://github.com/Duoasa/antigravity-quantum-pixel-picker#readme",
+  "bugs": {
+    "url": "https://github.com/Duoasa/antigravity-quantum-pixel-picker/issues"
+  },
+  "keywords": [
+    "antigravity",
+    "model-selector",
+    "quantum-noise",
+    "webgl2",
+    "codex",
+    "quotaview"
+  ],
+  "scripts": {
+    "inject": "node tools/inject.mjs",
+    "watch": "node tools/inject.mjs --watch",
+    "remove": "node tools/inject.mjs --remove",
+    "install:plugin": "node tools/install-plugin.mjs",
+    "uninstall:plugin": "node tools/install-plugin.mjs --uninstall",
+    "status": "node tools/install-plugin.mjs --status",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

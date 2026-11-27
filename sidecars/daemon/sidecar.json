@@ -1,0 +1,10 @@
+{
+  "command": "node",
+  "args": [
+    "main.mjs"
+  ],
+  "restart_policy": "always",
+  "display_name": "Quantum Pixel Picker Daemon",
+  "description": "Zero-ASAR live CDP injector and reload persistence for Antigravity Quantum Pixel Model Picker.",
+  "has_web_ui": false
+}
