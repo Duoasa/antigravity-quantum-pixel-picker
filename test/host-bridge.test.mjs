@@ -49,6 +49,7 @@ test('readHostModelContext traverses React Fiber and respects current alternate'
         visibleModelConfigs: options,
         currentModelConfig: options[1],
         setModelConfigByLabelForConversation(lbl, cid) {
+          assert.equal(this.visibleModelConfigs, options);
           committedLabel = lbl;
           committedCid = cid;
         },

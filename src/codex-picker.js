@@ -55,6 +55,7 @@
         selectModel: '选择模型',
         filterPlaceholder: '筛选模型...',
         noMatch: '没有匹配的模型',
+        selectionUnconfirmed: '未确认切换，请重试。',
         reasoning: '思考档位',
         planner: '编排主规划核',
         fixed: '固定档位',
@@ -80,6 +81,7 @@
       selectModel: 'Select model',
       filterPlaceholder: 'Filter models...',
       noMatch: 'No matching models',
+      selectionUnconfirmed: 'Switch unconfirmed. Try again.',
       reasoning: 'Thinking level',
       planner: 'Orchestrator planner',
       fixed: 'Fixed level',
@@ -216,7 +218,10 @@
     let isDestroyed = false;
     let isOpen = false;
     let isReplayingNative = false;
-    let suppressNextClickUntil = 0;
+    let triggerGesture = null;
+    let pendingSelection = null;
+    let queuedSelection = null;
+    let selectionStatusEl = null;
 
     let anchorBtn = null;
     let liveCtx = null;
@@ -282,8 +287,8 @@
       return { group: sel, effort: activeEffort, isOrch: false };
     }
 
-    function syncStateFromHost(trigger) {
-      liveCtx = bridge.readHostModelContext(trigger, win);
+    function syncStateFromHost(ctx) {
+      liveCtx = ctx;
       if (!liveCtx) {
         groups = [];
         plannerGroups = [];
@@ -307,9 +312,9 @@
         const parsed = bridge.parseModelLabel(selOpt.label);
         activeBaseName = parsed ? parsed.baseName : selOpt.label;
         activeEffort = parsed ? parsed.effort : '';
-      } else if (groups[0]) {
-        activeBaseName = groups[0].baseName;
-        activeEffort = groups[0].levels[0]?.effort || '';
+      } else {
+        activeBaseName = '';
+        activeEffort = '';
       }
 
       const activePlan = bridge.resolveActivePlanner(liveCtx);
@@ -317,91 +322,117 @@
         const pp = bridge.parseModelLabel(activePlan.label);
         activePlannerBase = pp ? pp.baseName : activePlan.label;
         activePlannerEffort = pp ? pp.effort : '';
-      } else if (plannerGroups[0]) {
-        activePlannerBase = plannerGroups[0].baseName;
-        activePlannerEffort = plannerGroups[0].levels[0]?.effort || '';
+      } else {
+        activePlannerBase = '';
+        activePlannerEffort = '';
       }
 
-      return true;
+      return groups.length > 0;
+    }
+
+    function sameOption(selected, requested) {
+      if (!selected || selected.label !== requested.label) return false;
+      const value = requested.value;
+      // Some host versions expose the stable label alone on the selected option.
+      if (selected.value == null || (typeof value !== 'string' && typeof value !== 'number')) return true;
+      return selected.value === value;
+    }
+
+    // React setters can return before the next committed tree is readable.
+    // Serialize writes and keep only the latest input queued during a commit.
+    async function submitSelection(request) {
+      if (!request.option || !isOpen) return;
+      if (pendingSelection) {
+        queuedSelection = sameOption(pendingSelection.option, request.option) &&
+          Boolean(pendingSelection.planner) === Boolean(request.planner) ? null : request;
+        return;
+      }
+      pendingSelection = request;
+      const { option, group, level, planner, closeAfter } = request;
+      const conversationId = liveCtx?.conversationId;
+      function readCurrent() {
+        if (anchorBtn.isConnected === false || bridge.isModelTriggerLocked(anchorBtn, doc)) return null;
+        const ctx = bridge.readHostModelContext(anchorBtn, win);
+        return ctx?.conversationId === conversationId ? ctx : null;
+      }
+
+      try {
+        const ctx = readCurrent();
+        if (!ctx || (planner && !bridge.isOrchestratorOption(ctx.selectedModel))) {
+          close();
+          return;
+        }
+        if (request.effortOnly) {
+          const selected = planner ? bridge.resolveActivePlanner(ctx) : ctx.selectedModel;
+          if (bridge.parseModelLabel(selected?.label)?.baseName !== group.baseName) return;
+        }
+        selectionStatusEl.textContent = '';
+        const result = planner
+          ? bridge.commitOrchestratorPlanner(ctx, option)
+          : bridge.commitModelOption(ctx, option, doc, anchorBtn);
+        let accepted = result;
+        if (typeof result?.then === 'function') {
+          accepted = undefined;
+          result.then((ok) => { accepted = ok; });
+        }
+        for (const delay of [0, 32, 64, 128, 256, 512, 1024]) {
+          if (delay) await new Promise((resolve) => win.setTimeout(resolve, delay));
+          if (pendingSelection !== request) return;
+          const current = readCurrent();
+          if (!current) {
+            close();
+            return;
+          }
+          if (accepted === false) break;
+          const selected = planner ? bridge.resolveActivePlanner(current, false) : current.selectedModel;
+          if (accepted && sameOption(selected, option)) {
+            syncStateFromHost(current);
+            if (level) bridge.saveEffortMemory(win, group.baseName, level.effort, Boolean(planner));
+            if (closeAfter && !queuedSelection) close();
+            else {
+              renderDynamicSections();
+              positionPopover();
+              if (group.isOrchestrator && !planner && !queuedSelection) {
+                const currentPlanner = getSelectedPlannerGroup();
+                if (currentPlanner) selectPlannerGroup(currentPlanner, activePlannerEffort);
+              }
+            }
+            return;
+          }
+        }
+        syncStateFromHost(readCurrent());
+        renderDynamicSections();
+        selectionStatusEl.textContent = resolveLocale(doc, win).selectionUnconfirmed;
+      } catch (err) {
+        if (isOpen && selectionStatusEl) selectionStatusEl.textContent = resolveLocale(doc, win).selectionUnconfirmed;
+        win.console?.warn?.('[quantum-pixel-picker] Could not confirm model selection', err);
+      } finally {
+        if (pendingSelection === request) {
+          pendingSelection = null;
+          const next = queuedSelection;
+          queuedSelection = null;
+          if (next) void submitSelection(next);
+        }
+      }
     }
 
     function selectModelGroup(group, closeAfter) {
-      if (!group || group.disabled || !liveCtx) return;
-      if (anchorBtn && bridge.isModelTriggerLocked(anchorBtn, doc)) {
-        close();
-        return;
-      }
-
-      activeBaseName = group.baseName;
-
-      if (group.isOrchestrator) {
-        const orchOpt = group.fallbackOption;
-        if (orchOpt) bridge.commitModelOption(liveCtx, orchOpt, doc, anchorBtn);
-        if (plannerGroups.length > 0) {
-          const pGrp = getSelectedPlannerGroup();
-          if (pGrp) {
-            const mem = bridge.getRememberedEffort(win, pGrp.baseName, true);
-            const chosen = bridge.pickPreferredLevel(pGrp, activePlannerEffort, mem);
-            if (chosen) {
-              activePlannerEffort = chosen.effort;
-              bridge.saveEffortMemory(win, pGrp.baseName, chosen.effort, true);
-              bridge.commitOrchestratorPlanner(liveCtx, chosen.option);
-            } else if (pGrp.fallbackOption) {
-              bridge.commitOrchestratorPlanner(liveCtx, pGrp.fallbackOption);
-            }
-          }
-        }
-      } else if (group.levels.length > 0) {
-        const remembered = bridge.getRememberedEffort(win, group.baseName, false);
-        const chosen = bridge.pickPreferredLevel(group, '', remembered);
-        if (chosen) {
-          activeEffort = chosen.effort;
-          bridge.saveEffortMemory(win, group.baseName, chosen.effort, false);
-          bridge.commitModelOption(liveCtx, chosen.option, doc, anchorBtn);
-        }
-      } else if (group.fallbackOption) {
-        activeEffort = '';
-        bridge.commitModelOption(liveCtx, group.fallbackOption, doc, anchorBtn);
-      }
-
-      renderDynamicSections();
-      positionPopover();
-      if (closeAfter) close();
+      if (!group || group.disabled) return;
+      const remembered = bridge.getRememberedEffort(win, group.baseName, false);
+      const level = bridge.pickPreferredLevel(group, '', remembered);
+      void submitSelection({ group, level, option: level?.option || group.fallbackOption, closeAfter });
     }
 
-    function selectPlannerGroup(plannerGrp) {
-      if (!plannerGrp || !liveCtx) return;
-      activePlannerBase = plannerGrp.baseName;
-      const mem = bridge.getRememberedEffort(win, plannerGrp.baseName, true);
-      const chosen = bridge.pickPreferredLevel(plannerGrp, '', mem);
-      if (chosen) {
-        activePlannerEffort = chosen.effort;
-        bridge.saveEffortMemory(win, plannerGrp.baseName, chosen.effort, true);
-        bridge.commitOrchestratorPlanner(liveCtx, chosen.option);
-      } else if (plannerGrp.fallbackOption) {
-        activePlannerEffort = '';
-        bridge.commitOrchestratorPlanner(liveCtx, plannerGrp.fallbackOption);
-      }
-      renderDynamicSections();
+    function selectPlannerGroup(group, preferredEffort = '') {
+      if (!group || group.disabled) return;
+      const remembered = bridge.getRememberedEffort(win, group.baseName, true);
+      const level = bridge.pickPreferredLevel(group, preferredEffort, remembered);
+      void submitSelection({ group, level, option: level?.option || group.fallbackOption, planner: true });
     }
 
-    function selectEffortLevel(levelObj, isOrch) {
-      if (!levelObj || !liveCtx) return;
-      if (anchorBtn && bridge.isModelTriggerLocked(anchorBtn, doc)) {
-        close();
-        return;
-      }
-
-      if (isOrch) {
-        activePlannerEffort = levelObj.effort;
-        bridge.saveEffortMemory(win, activePlannerBase, levelObj.effort, true);
-        bridge.commitOrchestratorPlanner(liveCtx, levelObj.option);
-      } else {
-        activeEffort = levelObj.effort;
-        bridge.saveEffortMemory(win, activeBaseName, levelObj.effort, false);
-        bridge.commitModelOption(liveCtx, levelObj.option, doc, anchorBtn);
-      }
-      renderDynamicSections();
+    function selectEffortLevel(level, planner) {
+      const group = planner ? getSelectedPlannerGroup() : getSelectedGroup();
+      if (group && level) void submitSelection({ group, level, option: level.option, planner, effortOnly: true });
     }
 
     function knobOffsetCss(pct) {
@@ -505,7 +536,7 @@
         btn.addEventListener('click', (ev) => {
           ev.stopPropagation();
           const alreadySelected = grp.baseName === activeBaseName;
-          if (alreadySelected) {
+          if (alreadySelected && !pendingSelection) {
             close();
           } else {
             selectModelGroup(grp, grp.levels.length < 2 && !grp.isOrchestrator);
@@ -645,7 +676,7 @@
       syncQuantumTrack(currentLv.effort, activeIdx, levels.length, false);
 
       // Keep the same DOM knob & ticks when only the active tier changes
-      const sig = `${src.isOrch ? 'o' : 'm'}:${levels.map((l) => l.effort).join(',')}`;
+      const sig = JSON.stringify([src.isOrch, src.group.baseName, levels.map((lv) => lv.effort)]);
       if (renderedLevelsSig === sig && sliderKnobEl) {
         if (!isDraggingEffort) {
           updateSliderVisual(stopPct, activeIdx, levels.length, currentLv.label);
@@ -700,7 +731,7 @@
             ? quantumMod.computeFrontFromPct(rawPct, getTrackWidth(), KNOB_INSET_PX)
             : rawPct;
           syncQuantumTrack(targetLv.effort, idx, levels.length, false, liveFront);
-          if (targetLv.effort !== getActiveEffortSource().effort) {
+          if (pendingSelection || targetLv.effort !== getActiveEffortSource().effort) {
             selectEffortLevel(targetLv, src.isOrch);
           }
         }
@@ -716,7 +747,7 @@
         triggerKnobDetentPulse();
         if (targetLv) {
           syncQuantumTrack(targetLv.effort, idx, levels.length, false);
-          if (targetLv.effort !== getActiveEffortSource().effort) {
+          if (pendingSelection || targetLv.effort !== getActiveEffortSource().effort) {
             selectEffortLevel(targetLv, src.isOrch);
           }
         }
@@ -1147,6 +1178,10 @@
         }
       });
       modelsPaneEl.appendChild(listEl);
+      selectionStatusEl = doc.createElement('div');
+      selectionStatusEl.className = 'acp-selection-status';
+      selectionStatusEl.setAttribute('role', 'status');
+      modelsPaneEl.appendChild(selectionStatusEl);
 
       orchSectionEl = doc.createElement('div');
       orchSectionEl.className = 'acp-orch-section';
@@ -1216,12 +1251,16 @@
     function open(trigger) {
       if (isDestroyed || !trigger) return false;
       if (bridge.isModelTriggerLocked(trigger, doc)) return false;
+      if (isOpen) close();
+      const ctx = bridge.readHostModelContext(trigger, win);
+      if (!ctx) return false;
+      const setters = [ctx.unwrappedSetSelectedModel, ctx.setModelConfigByLabelForConversation, ctx.setCurrentModelConfigByLabel];
+      if (!setters.some((setter) => typeof setter === 'function')) return false;
+      if (!syncStateFromHost(ctx)) return false;
 
       anchorBtn = trigger;
       searchQuery = '';
       activeTab = 'models';
-      syncStateFromHost(trigger);
-      bridge.dismissNativeMenu(liveCtx, doc);
 
       buildDom();
       focusedIndex = -1;
@@ -1241,10 +1280,14 @@
         popoverEl.setAttribute('data-open', '1');
       }
 
+      bridge.dismissNativeMenu(liveCtx, doc);
       return true;
     }
 
     function close() {
+      pendingSelection = null;
+      queuedSelection = null;
+      selectionStatusEl = null;
       isOpen = false;
       isDraggingEffort = false;
       renderedLevelsSig = '';
@@ -1288,54 +1331,58 @@
       return Boolean(rootEl && node && typeof rootEl.contains === 'function' && rootEl.contains(node));
     }
 
-    function onDocPointerDown(ev) {
-      if (isDestroyed || isReplayingNative || !ev) return;
-      if (ev.button !== 0) return;
-
-      if (isOpen && isInsidePicker(ev.target)) return;
-
-      const trig = bridge.matchModelTriggerButton(ev.target);
-      if (trig) {
-        if (ev.altKey || ev.shiftKey || ev.ctrlKey || ev.metaKey) {
-          if (isOpen) close();
-          return;
-        }
-        if (bridge.isModelTriggerLocked(trig, doc)) {
-          if (isOpen) close();
-          return;
-        }
-        stopEvent(ev);
-        suppressNextClickUntil = Date.now() + 500;
-        if (isOpen && anchorBtn === trig) {
-          close();
-        } else {
-          open(trig);
-        }
-        return;
-      }
-
-      if (isOpen) {
+    function toggleTrigger(trig) {
+      if (isOpen && anchorBtn === trig) {
         close();
+        return true;
+      }
+      try {
+        return open(trig);
+      } catch (err) {
+        close();
+        win.console?.warn?.('[quantum-pixel-picker] Could not open picker', err);
+        return false;
       }
     }
 
-    function onDocMouseDownOrClick(ev) {
-      if (isDestroyed || isReplayingNative || !ev) return;
-      if (ev.button !== 0 || ev.altKey || ev.shiftKey || ev.ctrlKey || ev.metaKey) return;
-      if (isOpen && isInsidePicker(ev.target)) return;
-
+    function onTriggerEvent(ev) {
+      if (isDestroyed || isReplayingNative || ev.button !== 0) return;
+      if (ev.type === 'pointerdown') triggerGesture = null;
+      if (isInsidePicker(ev.target)) return;
       const trig = bridge.matchModelTriggerButton(ev.target);
-      if (trig && !bridge.isModelTriggerLocked(trig, doc)) {
-        stopEvent(ev);
+      if (!trig) {
+        if (ev.type === 'pointerdown' && isOpen) close();
         return;
       }
-      if (Date.now() < suppressNextClickUntil && anchorBtn && anchorBtn.contains?.(ev.target)) {
-        stopEvent(ev);
+
+      // Preserve the handling decision for the entire physical gesture, including
+      // a native fallback whose model context becomes available before click.
+      const standaloneClick = ev.type === 'click' && ev.detail === 0 && !ev.pointerType;
+      if (triggerGesture?.trigger === trig && !standaloneClick) {
+        if (triggerGesture.handled) stopEvent(ev);
+        if (ev.type === 'click') triggerGesture = null;
+        return;
       }
+      const bypass = ev.altKey || ev.shiftKey || ev.ctrlKey || ev.metaKey || bridge.isModelTriggerLocked(trig, doc);
+      if (bypass && isOpen) close();
+      const handled = !bypass && toggleTrigger(trig);
+      triggerGesture = ev.type === 'click' ? null : { trigger: trig, handled };
+      if (handled) stopEvent(ev);
+    }
+
+    function onPointerCancel() {
+      triggerGesture = null;
     }
 
     function onDocKeyDown(ev) {
-      if (!isOpen || isDestroyed || !ev) return;
+      if (isDestroyed || !ev) return;
+      if (!isOpen) {
+        if (ev.repeat || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+        if (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'ArrowDown') return;
+        const trigger = bridge.matchModelTriggerButton(ev.target);
+        if (trigger && toggleTrigger(trigger)) stopEvent(ev);
+        return;
+      }
       if (ev.key === 'Escape') {
         stopEvent(ev);
         close();
@@ -1372,7 +1419,7 @@
         stopEvent(ev);
         const target = visible[Math.max(0, Math.min(visible.length - 1, focusedIndex))];
         if (target) {
-          if (target.baseName === activeBaseName) close();
+          if (target.baseName === activeBaseName && !pendingSelection) close();
           else selectModelGroup(target, false);
         }
         return;
@@ -1399,9 +1446,10 @@
       }
     }
 
-    doc.addEventListener('pointerdown', onDocPointerDown, true);
-    doc.addEventListener('mousedown', onDocMouseDownOrClick, true);
-    doc.addEventListener('click', onDocMouseDownOrClick, true);
+    doc.addEventListener('pointerdown', onTriggerEvent, true);
+    doc.addEventListener('pointercancel', onPointerCancel, true);
+    doc.addEventListener('mousedown', onTriggerEvent, true);
+    doc.addEventListener('click', onTriggerEvent, true);
     doc.addEventListener('keydown', onDocKeyDown, true);
     win.addEventListener?.('resize', onWinResize);
     win.addEventListener?.('blur', close);
@@ -1427,9 +1475,10 @@
         if (isDestroyed) return;
         isDestroyed = true;
         close();
-        doc.removeEventListener('pointerdown', onDocPointerDown, true);
-        doc.removeEventListener('mousedown', onDocMouseDownOrClick, true);
-        doc.removeEventListener('click', onDocMouseDownOrClick, true);
+        doc.removeEventListener('pointerdown', onTriggerEvent, true);
+        doc.removeEventListener('pointercancel', onPointerCancel, true);
+        doc.removeEventListener('mousedown', onTriggerEvent, true);
+        doc.removeEventListener('click', onTriggerEvent, true);
         doc.removeEventListener('keydown', onDocKeyDown, true);
         win.removeEventListener?.('resize', onWinResize);
         win.removeEventListener?.('blur', close);

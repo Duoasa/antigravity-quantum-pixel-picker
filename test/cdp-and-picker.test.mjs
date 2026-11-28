@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import vm from 'node:vm';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { buildInjectBundle, isEligibleTarget, readDebugPort, REMOVE_EXPRESSION, ROOT_DIR } from '../src/cdp-core.mjs';
+import { buildInjectBundle, ensurePickerInTarget, isEligibleTarget, readDebugPort, PICKER_STATE_EXPRESSION, REMOVE_EXPRESSION, ROOT_DIR } from '../src/cdp-core.mjs';
 
 const require = createRequire(import.meta.url);
 const bridge = require('../src/host-bridge.js');
@@ -164,6 +165,7 @@ function createFakeEnv() {
       doc._listeners.get(key)?.delete(fn);
     },
     dispatch(type, ev, capture = true) {
+      ev.type = type;
       const key = `${type}:${Boolean(capture)}`;
       for (const fn of [...(doc._listeners.get(key) || [])]) fn(ev);
     },
@@ -409,6 +411,7 @@ test('top tab switcher toggles between Models and Usage views and renders quota 
   const mockCtx = {
     modelOptions: options,
     selectedModel: options[1],
+    unwrappedSetSelectedModel(option) { this.selectedModel = option; },
     effortIndex: new Map(),
     orchestratorPlanners: [],
     userStatus: {
@@ -476,4 +479,260 @@ test('top tab switcher toggles between Models and Usage views and renders quota 
   assert.equal(ctrl.getState().activeTab, 'models');
 
   ctrl.destroy();
+});
+
+function createPickerFixture() {
+  const { win, doc } = createFakeEnv();
+  const trigger = doc.createElement('button');
+  trigger.setAttribute('data-testid', 'model-selector-trigger');
+  doc.body.appendChild(trigger);
+  const options = ['A (Low)', 'A (High)', 'B (Low)', 'B (High)', 'C'].map(label => ({ label }));
+  const host = { modelOptions: options, selectedModel: options[0], conversationId: 'one' };
+  const writes = [];
+  host.unwrappedSetSelectedModel = (option) => {
+    writes.push(option.label);
+    host.selectedModel = option;
+  };
+  win.__agCodexMockHost = host;
+  const picker = pickerFactory.mountCodexModelPicker({ window: win, document: doc, bridge });
+  function triggerEvent(type, extra = {}) {
+    let prevented = false;
+    doc.dispatch(type, { button: 0, target: trigger, preventDefault() { prevented = true; }, ...extra });
+    return prevented;
+  }
+  function selectRow(index) {
+    doc.body.querySelectorAll('.acp-row')[index].dispatch('click', { stopPropagation() {} });
+  }
+  return { win, doc, trigger, picker, host, writes, options, triggerEvent, selectRow };
+}
+
+test('a reload during attachment is covered, and losing the controller on the same target repairs it', async () => {
+  const bundle = buildInjectBundle();
+  let page;
+  let registered;
+  let registrations = 0;
+  let evaluations = 0;
+  function navigate() {
+    const { win, doc } = createFakeEnv();
+    const events = new EventTarget();
+    doc.addEventListener = events.addEventListener.bind(events);
+    doc.removeEventListener = events.removeEventListener.bind(events);
+    doc.readyState = 'loading';
+    win.window = win;
+    const realm = vm.createContext(win);
+    page = { win, doc, events, run: (source) => vm.runInContext(source, realm) };
+    if (registered) page.run(registered);
+  }
+  navigate();
+  const entry = { session: {
+    async send(method, { source }) {
+      assert.equal(method, 'Page.addScriptToEvaluateOnNewDocument');
+      registrations++;
+      registered = source;
+      navigate();
+      return { identifier: 'one' };
+    },
+    async evaluate(source) {
+      if (source === bundle.expression) evaluations++;
+      return page.run(source);
+    },
+  } };
+  await ensurePickerInTarget(entry, bundle);
+  assert.equal(page.win.__agCodexModelPicker, undefined);
+  assert.equal(page.run(bundle.expression).status, 'waiting-for-dom');
+  function finishLoad() {
+    page.doc.readyState = 'complete';
+    page.events.dispatchEvent(new Event('DOMContentLoaded'));
+    assert.ok(page.win.__agCodexModelPicker);
+    assert.ok(page.doc.getElementById(pickerFactory.STYLE_ID));
+  }
+  finishLoad();
+  const original = page.win.__agCodexModelPicker;
+  await ensurePickerInTarget(entry, bundle);
+  assert.equal(page.win.__agCodexModelPicker, original);
+  page.win.__agCodexModelPicker.destroy();
+  assert.equal(await ensurePickerInTarget(entry, bundle), 'mounted');
+  assert.ok(page.win.__agCodexModelPicker);
+  assert.equal(registrations, 1);
+  assert.equal(evaluations, 1);
+  navigate();
+  finishLoad();
+  assert.notEqual(page.win.__agCodexModelPicker, original);
+
+  // Explicit removal while boot is deferred also cancels the pending listener.
+  navigate();
+  page.run(REMOVE_EXPRESSION);
+  page.doc.readyState = 'complete';
+  page.events.dispatchEvent(new Event('DOMContentLoaded'));
+  await ensurePickerInTarget(entry, bundle);
+  assert.equal(page.win.__agCodexModelPicker, undefined);
+  assert.equal(page.run(bundle.expression).status, 'mounted');
+});
+
+test('hot updates register replacement before removing old script and repairing the current page', async () => {
+  const calls = [];
+  const entry = { hash: 'old', scriptId: '1', session: {
+    async send(method, params) {
+      calls.push([method, params]);
+      return { identifier: '2' };
+    },
+    async evaluate(source) {
+      calls.push(source);
+      return source === PICKER_STATE_EXPRESSION ? { status: 'mounted', hash: 'old' } : { ok: true, status: 'mounted' };
+    },
+  } };
+  await ensurePickerInTarget(entry, { hash: 'new', expression: 'boot' });
+  assert.deepEqual(calls, [
+    ['Page.addScriptToEvaluateOnNewDocument', { source: 'boot' }],
+    ['Page.removeScriptToEvaluateOnNewDocument', { identifier: '1' }], PICKER_STATE_EXPRESSION, 'boot',
+  ]);
+  assert.equal(entry.scriptId, '2');
+});
+
+test('click-only activation and complete pointer gestures each toggle exactly once', () => {
+  const { triggerEvent, picker } = createPickerFixture();
+  assert.equal(triggerEvent('click', { detail: 0 }), true);
+  assert.equal(picker.isOpen(), true);
+  for (const type of ['pointerdown', 'mousedown', 'click']) {
+    assert.equal(triggerEvent(type, { detail: 1 }), true);
+    assert.equal(picker.isOpen(), false);
+  }
+  assert.equal(triggerEvent('click'), true);
+  assert.equal(picker.isOpen(), true);
+});
+
+test('missing context and empty model groups pass the entire gesture through to the native button', () => {
+  const { win, host, picker, triggerEvent, trigger } = createPickerFixture();
+  for (const invalid of [null, { modelOptions: host.modelOptions }, { ...host, modelOptions: [] },
+    { ...host, modelOptions: [{ isCustom: true, label: 'hidden' }] }]) {
+    win.__agCodexMockHost = invalid;
+    assert.equal(triggerEvent('pointerdown'), false);
+    win.__agCodexMockHost = host;
+    assert.equal(triggerEvent('mousedown'), false);
+    assert.equal(triggerEvent('click', { detail: 1 }), false);
+    assert.equal(picker.isOpen(), false);
+  }
+  trigger.disabled = true;
+  assert.equal(triggerEvent('click'), false);
+  trigger.disabled = false;
+  assert.equal(triggerEvent('click', { altKey: true }), false);
+  assert.equal(triggerEvent('click'), true);
+});
+
+test('missing, throwing, rejecting and ineffective setters preserve the actual selection and effort memory', async () => {
+  for (const setter of [undefined, () => { throw new Error('busy'); }, () => Promise.reject(Error('busy')), () => false, () => {}]) {
+    const { win, doc, host, options, picker, triggerEvent, selectRow } = createPickerFixture();
+    triggerEvent('click');
+    host.unwrappedSetSelectedModel = setter;
+    selectRow(1);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(host.selectedModel, options[0]);
+    assert.equal(picker.getState().activeBaseName, 'A');
+    assert.equal(bridge.getRememberedEffort(win, 'B', false), '');
+    assert.ok(doc.body.querySelector('.acp-selection-status').textContent);
+    selectRow(2);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(picker.isOpen(), true, 'a failed single-level selection must remain retryable');
+  }
+});
+
+test('confirmation waits for a fresh host read and processes the latest queued selection', async () => {
+  const { win, host, writes, options, picker, triggerEvent, selectRow } = createPickerFixture();
+  let finishWrite;
+  host.unwrappedSetSelectedModel = (option) => {
+    writes.push(option.label);
+    if (writes.length === 1) return new Promise(resolve => { finishWrite = resolve; });
+    host.selectedModel = option;
+  };
+  const timers = [];
+  win.setTimeout = (fn) => timers.push(fn);
+  const advance = async () => {
+    timers.shift()();
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  triggerEvent('click');
+  selectRow(1);
+  assert.deepEqual(writes, ['B (High)']);
+  selectRow(0);
+  selectRow(2);
+  finishWrite();
+  await advance();
+  assert.equal(picker.getState().activeBaseName, 'A');
+  assert.equal(bridge.getRememberedEffort(win, 'B', false), '');
+  host.selectedModel = options[3];
+  await advance();
+  assert.deepEqual(writes, ['B (High)', 'C']);
+  assert.equal(host.selectedModel.label, 'C');
+  assert.equal(bridge.getRememberedEffort(win, 'B', false), 'high');
+  assert.equal(picker.isOpen(), false);
+});
+
+test('a pending confirmation never applies to the next conversation', async () => {
+  const { host, win, picker, writes, options, triggerEvent, selectRow } = createPickerFixture();
+  const timers = [];
+  win.setTimeout = (fn) => timers.push(fn);
+  host.unwrappedSetSelectedModel = option => writes.push(option.label);
+  triggerEvent('click');
+  selectRow(1);
+  selectRow(2);
+  host.conversationId = 'two';
+  host.selectedModel = options[3];
+  timers.shift()();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes, ['B (High)']);
+  assert.equal(bridge.getRememberedEffort(win, 'B', false), '');
+  assert.equal(picker.isOpen(), false);
+});
+
+test('models with identical effort stops submit the currently selected model on slider input', () => {
+  const { doc, host, writes, triggerEvent, selectRow } = createPickerFixture();
+  triggerEvent('click');
+  selectRow(1);
+  const slider = doc.body.querySelector('.acp-slider-layer');
+  slider.dispatch('pointerdown', { button: 0, clientX: 110, stopPropagation() {} });
+  assert.equal(host.selectedModel.label, 'B (Low)');
+  assert.deepEqual(writes, ['B (High)', 'B (Low)']);
+});
+
+test('keyboard activation opens the picker only for a usable trigger', () => {
+  const { win, doc, picker, trigger } = createPickerFixture();
+  let handled = 0;
+  const press = () => doc.dispatch('keydown', { key: 'Enter', target: trigger, preventDefault() { handled++; } });
+  press();
+  assert.equal(handled, 1);
+  assert.equal(picker.isOpen(), true);
+  picker.close();
+  win.__agCodexMockHost = null;
+  press();
+  assert.equal(handled, 1);
+  assert.equal(picker.isOpen(), false);
+});
+
+test('an ignored planner effort never changes host state or saves a preference', async () => {
+  const { host, doc, win, picker, triggerEvent } = createPickerFixture();
+  host.selectedModel = { label: 'Orchestrator' };
+  host.modelOptions = [host.selectedModel];
+  host.orchestratorPlanners = [{ label: 'Plan (Low)', value: 11 }, { label: 'Plan (High)', value: 12 }];
+  host.orchestratorPick = { model: 11, select() {} };
+  triggerEvent('click');
+  doc.dispatch('keydown', { key: 'ArrowRight' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(host.orchestratorPick.model, 11);
+  assert.equal(picker.getState().activePlannerEffort, 'low');
+  assert.equal(bridge.getRememberedEffort(win, 'Plan', true), '');
+  host.orchestratorPick.select = function(value) { this.model = value; };
+  doc.dispatch('keydown', { key: 'ArrowRight' });
+  assert.equal(picker.getState().activePlannerEffort, 'high');
+  assert.equal(bridge.getRememberedEffort(win, 'Plan', true), 'high');
+});
+
+test('a host option with the same label but a different value does not confirm the write', async () => {
+  const { host, win, doc, triggerEvent, selectRow } = createPickerFixture();
+  host.modelOptions.forEach((option, i) => { option.value = i; });
+  host.unwrappedSetSelectedModel = option => { host.selectedModel = { ...option, value: -1 }; };
+  triggerEvent('click');
+  selectRow(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(doc.body.querySelector('.acp-selection-status').textContent);
+  assert.equal(bridge.getRememberedEffort(win, 'B', false), '');
 });

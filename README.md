@@ -162,7 +162,7 @@ npm run status
 ```
 
 - Check `--status` JSON: confirm `installed: true` and `sidecarEnabled: true`.
-  - If `debugPort` is a valid number, run `npm run inject` to activate immediately.
+  - `debugEndpointReachable` checks the live connection. Each eligible window in `windows` reports its picker status and bundle hash. A healthy window reports `mounted`; `waiting-for-dom` means the page is still loading.
   - If `debugPort` is `null`, quit Antigravity (`⌘Q` on macOS) and relaunch with `--remote-debugging-port=0`.
 - **Clean uninstall**:
   ```bash
@@ -202,6 +202,8 @@ npm run uninstall:plugin # Remove plugin directory & sidecar config entry
 npm run status           # Inspect install state, sidecar flag, and DevToolsActivePort
 npm test                 # Run Node built-in unit tests
 ```
+
+Set `PICKER_CHROME_BINARY` to a local Chrome or Chromium executable when running `npm test` to include the browser reload regression.
 
 #### Directory Structure
 

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import {
   buildInjectBundle,
   CdpSession,
+  ensurePickerInTarget,
   listEligiblePages,
   PORT_FILE,
   readDebugPort,
@@ -23,46 +24,22 @@ function log(msg) {
 
 async function attachTarget(target, bundle) {
   const id = target.id || target.webSocketDebuggerUrl;
-  const existing = attached.get(id);
-  if (existing && !existing.session.closed && existing.hash === bundle.hash) {
-    return;
-  }
-
-  if (existing && !existing.session.closed) {
-    try {
-      if (existing.scriptId) {
-        await existing.session
-          .send('Page.removeScriptToEvaluateOnNewDocument', { identifier: existing.scriptId })
-          .catch(() => {});
-      }
-      await existing.session.evaluate(bundle.expression);
-      const added = await existing.session.send('Page.addScriptToEvaluateOnNewDocument', {
-        source: bundle.expression,
-      });
-      existing.scriptId = added?.identifier || null;
-      existing.hash = bundle.hash;
-      log(`Updated target ${target.title || target.url} (${bundle.hash})`);
-    } catch {
-      existing.session.close();
-      attached.delete(id);
-    }
-    return;
-  }
-
+  let entry = attached.get(id);
   try {
-    const session = await CdpSession.connect(target.webSocketDebuggerUrl, 3000);
-    await session.send('Page.enable').catch(() => {});
-    await session.evaluate(bundle.expression);
-    const added = await session.send('Page.addScriptToEvaluateOnNewDocument', {
-      source: bundle.expression,
-    });
-    const entry = { session, scriptId: added?.identifier || null, hash: bundle.hash };
-    session.onClose = () => {
-      if (attached.get(id) === entry) attached.delete(id);
-    };
-    attached.set(id, entry);
-    log(`Injected target "${target.title || target.url}" (${bundle.hash})`);
+    if (!entry || entry.session.closed) {
+      const session = await CdpSession.connect(target.webSocketDebuggerUrl, 3000);
+      entry = { session, scriptId: null, hash: null };
+      session.onClose = () => {
+        if (attached.get(id) === entry) attached.delete(id);
+      };
+      attached.set(id, entry);
+      await session.send('Page.enable');
+    }
+    const status = await ensurePickerInTarget(entry, bundle);
+    if (status) log(`Target "${target.title || target.url}": ${status} (${bundle.hash})`);
   } catch (err) {
+    entry?.session.close();
+    if (attached.get(id) === entry) attached.delete(id);
     log(`Attach skipped for ${id}: ${err.message}`);
   }
 }

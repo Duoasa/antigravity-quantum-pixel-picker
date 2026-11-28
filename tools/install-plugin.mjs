@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ROOT_DIR, PORT_FILE, readDebugPort } from '../src/cdp-core.mjs';
+import { ROOT_DIR, PORT_FILE, readDebugPort, listEligiblePages, CdpSession, PICKER_STATE_EXPRESSION } from '../src/cdp-core.mjs';
 
 const PLUGIN_NAME = 'antigravity-quantum-pixel-picker';
 const SIDECAR_ID = `${PLUGIN_NAME}/daemon`;
@@ -47,6 +47,27 @@ function setSidecarEnabledInConfig(enabled) {
 
 const args = new Set(process.argv.slice(2));
 
+async function inspectLiveWindows(port) {
+  let pages;
+  try {
+    pages = port ? await listEligiblePages(port) : null;
+  } catch {
+    pages = null;
+  }
+  const windows = await Promise.all((pages || []).map(async (page) => {
+    let session;
+    try {
+      session = await CdpSession.connect(page.webSocketDebuggerUrl);
+      return await session.evaluate(PICKER_STATE_EXPRESSION);
+    } catch {
+      return { status: 'unreachable' };
+    } finally {
+      session?.close();
+    }
+  }));
+  return { debugEndpointReachable: pages !== null, windows };
+}
+
 if (args.has('--status')) {
   const installed = fs.existsSync(path.join(TARGET_DIR, 'plugin.json'));
   const cfg = readGlobalConfig();
@@ -62,6 +83,7 @@ if (args.has('--status')) {
         sidecarEnabled,
         portFile: PORT_FILE,
         debugPort,
+        ...await inspectLiveWindows(debugPort),
       },
       null,
       2

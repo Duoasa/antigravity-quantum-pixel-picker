@@ -454,6 +454,12 @@
   border-radius: 99px;
 }
 
+.acp-selection-status:not(:empty) {
+  padding: 4px 12px;
+  color: var(--acp-fg);
+  font-size: 12px;
+}
+
 .acp-empty {
   padding: 18px 10px;
   text-align: center;
