@@ -2,13 +2,13 @@
 
 <img src="assets/logo.svg" width="96" height="96" alt="Antigravity Quantum Pixel Model Picker Logo" />
 
-# Antigravity Quantum Pixel Model Picker · 反重力量子像素模型选择器
+# Antigravity Quantum Pixel Model Picker
 
-**为 Google Antigravity 打造的原生风格量子像素模型与思考档位选择器**
+**Native-aligned custom model & thinking-level selector for Google Antigravity, powered by a QuotaView-style WebGL2 quantum pixel shader**
 
-原生 UI 零违和 · QuotaView 同款 WebGL2 量子噪点 · 压缩云雾与紫光谱脉冲 · 丝滑拖动与强磁吸点击 · 零改包常驻插件
+Native UI Parity · Top Models / Usage Tabs · WebGL2 Quantum Pixel Slider · Silky Drag & Crisp Magnetic Snap · Zero-ASAR Sidecar Plugin
 
-[**快速安装指南**](#快速安装指南-quick-start) · [**界面预览**](#界面预览) · [**快捷键与操作**](#快捷键与操作) · [**问题反馈 (Issues)**](https://github.com/Duoasa/antigravity-quantum-pixel-picker/issues)
+[**English**](./README.md) · [**简体中文**](./README.zh-CN.md) · [**Quick Start**](#quick-start) · [**Preview**](#preview) · [**Shortcuts**](#shortcuts--controls) · [**Issues**](https://github.com/Duoasa/antigravity-quantum-pixel-picker/issues)
 
 <p>
   <img src="https://img.shields.io/badge/Version-0.1.0-0f172a?style=flat-square" alt="Version 0.1.0" />
@@ -18,233 +18,227 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/hero-dark.png" width="320" alt="Antigravity Quantum Pixel Model Picker 模型选择页预览" />
+  <img src="assets/screenshots/hero-dark.png" width="320" alt="Antigravity Quantum Pixel Model Picker — Models tab" />
   &nbsp;&nbsp;
-  <img src="assets/screenshots/usage-dark.png" width="320" alt="Antigravity Quantum Pixel Model Picker 顶部 Tab 用量页预览" />
+  <img src="assets/screenshots/usage-dark.png" width="320" alt="Antigravity Quantum Pixel Model Picker — Usage tab" />
 </p>
 
 </div>
 
-> **非官方社区项目与商标免责声明 (Non-Affiliation Disclaimer)**
+> **Non-Affiliation Disclaimer**
 >
 > **Antigravity Quantum Pixel Model Picker is an independent open-source project and is not affiliated with or endorsed by Google LLC.**
-> 本项目为独立开源社区插件，与 Google LLC 无任何隶属、赞助或官方背书关系；文中提及的 “Antigravity” 与 “Google” 仅作兼容性说明用途。
+> References to "Antigravity" and "Google" are solely for compatibility identification.
 
 ---
 
-## 亮点
+## Highlights
 
-- **与 Antigravity 原生界面完全统一**：直接继承宿主 `--popover`、`--card`、`--border`、`--foreground`、`--primary` 等实时 CSS 变量，圆角、间距、深浅主题与宿主原生浮层浑然一体，固定等高浮层在「模型 / 用量」间无缝切换零跳动。
-- **顶部 Tab 原生用量面板**：内建 **模型 / 用量** 顶部分段切换（支持 `Tab` 键快切），直接读取宿主原生 `retrieveUserQuotaSummary` 额度分组（每周额度与 5 小时额度剩余百分比、重置倒计时、套餐与积分），`0.5px` 细线排版，默认纯白进度条、Claude 分组自动匹配品牌陶土色（`#d97757`），切至用量页自动销毁 WebGL 上下文零 GPU 占用。
-- **QuotaView 同款 WebGL2 量子像素思考滑块**：移植自 [QuotaView](https://github.com/Duoasa/QuotaView) 的 `2.35px` 量子星尘晶格与 4-octave FBM 云雾着色器，按可见光能量顺序递增呈现 **白 → 青 → 蓝 → 紫** 四档独立物理流速、粒子形态与色彩语言。
-- **丝滑拖动 + 干脆磁吸点击手感**：圆角正方形滑块（`22×22px`）拖动时 1:1 零延迟跟手，点击轨道或按方向键切档时触发克制紧致的磁吸落位；已达档位的刻度点自动隐去，低/中/高档量子拖尾严格保持一致的超前长度。
-- **零硬编码、零改包、零依赖**：基于 Node 22+ 原生能力（无任何第三方 npm 包），通过 CDP 注入与 React Fiber 实时读写宿主模型列表与推理档位，不修改 `app.asar` 与本地数据库，按模型自动记忆上次使用的思考档位。
-- **Orchestrator 双核与原生兜底**：选中 `Orchestrator` 时浮层内直接切换主规划核并调节其思考档位；日常按住 `Option/Alt`（或 `Shift`）点击模型按钮即可随时透传打开 Antigravity 原生菜单。
+- **100% Native Antigravity Look & Feel**: Directly inherits live host CSS variables (`--popover`, `--card`, `--border`, `--foreground`, `--primary`, `--radius-*`) so dark/light themes, spacing, and borders blend seamlessly with Antigravity. Fixed-height popover (`418px`) switches between **Models** and **Usage** with zero layout jump.
+- **Built-in Top-Tab Native Usage Panel**: Segmented **Models / Usage** tabs (quick-switch with `Tab`) read Antigravity's native `retrieveUserQuotaSummary` quota groups directly—showing weekly & 5-hour remaining percentages, reset countdowns, plan tier, and credits in a clean `0.5px` hairline layout (crisp white bars by default, Claude terracotta `#d97757` for Claude groups). Switching to Usage immediately tears down the WebGL context for `0fps` GPU usage.
+- **QuotaView-Inspired WebGL2 Quantum Pixel Slider**: Faithfully adapts [QuotaView](https://github.com/Duoasa/QuotaView)'s `2.35px` quantum starlight lattice and 4-octave FBM mist shader, progressing across visible-spectrum energy tiers (**White → Cyan → Cobalt Blue → Violet-Purple**) with distinct drift velocities, particle morphology, and color palettes.
+- **Silky 1:1 Drag + Crisp Magnetic Click**: Rounded-square knob (`22×22px`, `border-radius: 6px`) tracks the pointer 1:1 with zero lag when dragging, and snaps cleanly into place on track clicks or arrow keys. Reached tick dots hide automatically, and the quantum dissolve tail maintains an identical pixel lead (`60px`) across Low, Medium, and High.
+- **Zero Hardcoding, Zero ASAR Patching, Zero Dependencies**: Runs on Node.js 22+ built-ins (`WebSocket`, `fetch`, `node:test`) with zero third-party npm packages. Bridges live model options, thinking levels, and per-model effort memory via CDP + React Fiber without touching `app.asar` or host SQLite databases.
+- **Orchestrator Planner & Native Fallback**: Selecting `Orchestrator` reveals inline planner chips synced with the quantum thinking-level slider. Hold `Option/Alt` (or `Shift`) while clicking the model button anytime to open Antigravity's native menu.
 
 ---
 
-## 界面预览
+## Preview
 
-### 1. 整体外观：顶部 Tab 等高切换（模型 / 用量）
+### 1. Fixed-Height Popover: Models & Usage Tabs
 
-直接接管左下角模型触发按钮，浮层固定等高（`418px`），顶部原生分段 Tab 在 **模型列表** 与 **用量配额** 间无缝切换零位移：
-- **Models 页**：上方筛选与滚动模型列表、底部固定量子像素思考滑块，无需钻进二级子菜单。
-- **Usage 页**：无卡片 `0.5px` 细线分割排版，展示宿主原生分组额度（每周 / 5 小时剩余百分比与重置倒计时），默认纯白进度条、Claude 分组自动采用品牌陶土橙（`#d97757`）。
+Replaces the bottom-left model trigger with a unified, fixed-height (`418px`) popover:
+- **Models Tab**: Filterable model list on top + fixed quantum pixel thinking-level slider at the bottom—no nested submenus required.
+- **Usage Tab**: Cardless `0.5px` hairline layout displaying native host quota pools (weekly & 5-hour remaining percentages and reset countdowns), with pure white progress bars and brand terracotta (`#d97757`) for Claude pools.
 
 <p align="center">
-  <img src="assets/screenshots/hero-dark.png" width="44%" alt="Models 标签页：滚动模型列表与底部量子像素思考滑块" />
+  <img src="assets/screenshots/hero-dark.png" width="44%" alt="Models tab: model list and quantum pixel thinking-level slider" />
   &nbsp;&nbsp;
-  <img src="assets/screenshots/usage-dark.png" width="44%" alt="Usage 标签页：0.5px 细线排版与分组额度进度条" />
+  <img src="assets/screenshots/usage-dark.png" width="44%" alt="Usage tab: 0.5px hairline layout and grouped quota progress bars" />
 </p>
 
-### 2. 四档量子像素思考滑块
+### 2. Four-Tier Quantum Pixel Thinking Slider
 
-不同思考档位实时驱动量子噪点着色器的漂移速度、云雾浓度、量子脉冲与星闪强度，切换时同一批粒子种子经 120Hz 连续积分平滑加减速与变色，绝无跳帧闪烁：
+Each thinking level drives its own drift velocity, FBM mist density, linear quantum pulse fronts, and star-flash intensity. Switching tiers smoothly interpolates the same particle seeds at 120Hz fixed substeps—zero jumps or flicker:
 
-| 思考档位 | 视觉形态与配色 | 动力学参数 | 说明 |
+| Thinking Level | Visual Style & Palette | Motion Parameters | Description |
 | :--- | :--- | :--- | :--- |
-| **Low** | 纯白 / 银白 + 压缩上下文云雾 | 漂移 `-0.85 px/s` · 速率 `1.0` | QuotaView `compactingContext` 同款 FBM 漂移云雾与局部聚合量子微粒 |
-| **Medium** | 量子青碧 (`#2dd4bf` / `#0d9488`) | 漂移 `-11.5 px/s` · 速率 `1.18` | 均衡相干量子场，温和传输脉冲（~485nm） |
-| **High** | 电光钴蓝 (`#60a5fa` / `#2563eb`) | 漂移 `-34.0 px/s` · 速率 `1.95` | 高速线性传输流，无蛇形摆动（~455nm） |
-| **Extra / Ultra / Max** | 紫光谱色带（靛蓝 → 电蓝紫 → 量子紫 → 兰花紫 → 玫紫） | 漂移 `-40~-48 px/s` · 速率 `2.25~2.55` | 双前沿线性量子脉冲 + 强化高阶星闪（~400nm） |
+| **Low** | Pure White / Silver + Compression Mist | Drift `-0.85 px/s` · Rate `1.0` | QuotaView `compactingContext`-style 4-octave FBM drifting cloud with locally coherent grains |
+| **Medium** | Quantum Cyan-Teal (`#2dd4bf` / `#0d9488`) | Drift `-11.5 px/s` · Rate `1.18` | Balanced coherent quantum field with gentle transport pulses (~485nm) |
+| **High** | Electric Cobalt Blue (`#60a5fa` / `#2563eb`) | Drift `-34.0 px/s` · Rate `1.95` | High-speed linear transport stream with zero snake-wave distortion (~455nm) |
+| **Extra / Ultra / Max** | Adjacent Purple Spectrum (Indigo → Blue-Violet → Violet → Orchid → Magenta) | Drift `-40~-48 px/s` · Rate `2.25~2.55` | Dual-front linear quantum pulses + enhanced high-order star-flashes (~400nm) |
 
 <p align="center">
-  <img src="assets/screenshots/tiers-showcase.png" width="100%" alt="Low / Medium / High / Extra High 四档量子像素思考滑块实机截图" />
+  <img src="assets/screenshots/tiers-showcase.png" width="100%" alt="Low, Medium, High, and Extra High quantum pixel slider showcase" />
 </p>
 
-### 3. Orchestrator 双核规划与运行中锁定保护
+### 3. Orchestrator Dual-Core Planner & Lock Guard
 
-选中 `Orchestrator` 时自动展开主规划核选择芯片，并与下方量子像素滑块联动调节规划核思考档位；当 Agent 正在生成（运行中锁定）时自动禁点防误触。
-
-<!-- TODO: 补充 Orchestrator 展开状态截图
-<p align="center">
-  <img src="assets/screenshots/orchestrator.webp" width="60%" alt="Orchestrator 规划核切换预览" />
-</p>
--->
+When `Orchestrator` is selected, planner chips appear inline and stay synced with the quantum thinking-level slider. When the host trigger is genuinely locked, clicks are safely ignored.
 
 <details>
-<summary><strong>技术细节：WebGL2 量子着色器、React Fiber 桥接与零改包边界（点击展开）</strong></summary>
+<summary><strong>Technical Details: WebGL2 Quantum Shader, React Fiber Bridge & Safety Boundaries (Click to expand)</strong></summary>
 
-- **WebGL2 量子像素引擎（`src/quantum-noise.js`）**：
-  - 采用 GLSL ES 3.00 单遍全屏三角形渲染（自动降级至 Canvas 2D），内置 `2.35px` 晶格间距、`4096` 周期取模环绕与整数雪崩哈希，杜绝长时运行浮点坐标退化；
-  - 滑块前沿以滑块中心实际归一化坐标驱动固定像素羽化拖尾（`60px`），确保 `Low / Medium / High` 三档拖尾超出滑块的距离严格一致；
-  - 浮层关闭时立即销毁 WebGL 上下文并停止 `requestAnimationFrame`（常驻 `0fps` 零 GPU 占用），同时尊重系统 `prefers-reduced-motion` 自动切为静帧渲染。
-- **React Fiber 实时桥接（`src/host-bridge.js`）**：
-  - 在 `document` 捕获阶段 `0ms` 拦截 `[data-testid="model-selector-trigger"]` 的左键 `pointerdown / mousedown / click`，阻止 Radix/Base UI 弹出原生下拉；
-  - 沿触发节点的 `__reactFiber$`（自动对齐 `stateNode.current` 避免读到过期 alternate）向上读取 `modelOptions`、`selectedModel`、`effortIndex`、`orchestratorPlanners`、`orchestratorPick` 与 `conversationId`；
-  - 写回优先调用宿主 `setModelConfigByLabelForConversation`，依次降级至 `unwrappedSetSelectedModel`（带编辑器防抢焦点保护）与 `setCurrentModelConfigByLabel`；
-  - 独立 `localStorage` 键（`ag.codexModelPicker.effortMemory.v1`）分别记忆普通模型与 Orchestrator 规划核的上次思考档位。
-- **零改包安全边界（`src/cdp-core.mjs` & `sidecars/daemon/main.mjs`）**：
-  - 仅连接本机 `127.0.0.1` 的 `DevToolsActivePort`，仅使用 `Page.*` 与 `Runtime.evaluate` 白名单方法，不触碰 `app.asar`、不读写宿主 SQLite 数据库、无任何外部网络请求。
+- **WebGL2 Quantum Pixel Engine (`src/quantum-noise.js`)**:
+  - Single-pass GLSL ES 3.00 full-screen triangle shader (with automatic Canvas 2D fallback), `2.35px` grain lattice, `4096`-cell periodic wrap, and integer avalanche hashing to prevent floating-point drift over long sessions.
+  - Frontier dissolve is anchored directly to the normalized knob center with a constant `60px` organic feather tail across Low, Medium, and High.
+  - Closing the popover or switching to the Usage tab destroys the WebGL context and cancels `requestAnimationFrame` (`0fps` idle cost). Respects `prefers-reduced-motion` with a clean static frame.
+- **React Fiber Live Bridge (`src/host-bridge.js`)**:
+  - Intercepts left-button `pointerdown / mousedown / click` on `[data-testid="model-selector-trigger"]` in the `document` capture phase (`0ms`) to prevent Radix/Base UI from opening the native dropdown.
+  - Walks `__reactFiber$` (aligned to `stateNode.current`) to read `modelOptions`, `selectedModel`, `effortIndex`, `orchestratorPlanners`, `orchestratorPick`, and `conversationId`.
+  - Commits via `setModelConfigByLabelForConversation`, falling back to `unwrappedSetSelectedModel` (with composer focus-steal protection) and `setCurrentModelConfigByLabel`.
+  - Persists per-model and Orchestrator effort preferences in `localStorage` (`ag.codexModelPicker.effortMemory.v1`).
+- **Zero-ASAR Safety Boundaries (`src/cdp-core.mjs` & `sidecars/daemon/main.mjs`)**:
+  - Connects strictly to loopback `127.0.0.1` via `DevToolsActivePort`, using only `Page.*` and `Runtime.evaluate`. Never modifies `app.asar`, never reads host SQLite files, and makes zero external network requests.
 
 </details>
 
 ---
 
-## 快速安装指南 (Quick Start)
+## Quick Start
 
-### 前置要求
+### Prerequisites
 
-- **Node.js `>= 22.0.0`**（仅使用内置 `WebSocket`、`fetch` 与 `node:test`，**零外部 npm 依赖**，无需执行 `npm install`）
-- **Antigravity 桌面端**（`v2.33.0+` 需带 `--remote-debugging-port=0` 启动以开启本机回环调试端口）
+- **Node.js `>= 22.0.0`** (uses built-in `WebSocket`, `fetch`, and `node:test` — **zero external npm dependencies**, no `npm install` needed)
+- **Antigravity Desktop** (`v2.33.0+` launched with `--remote-debugging-port=0` for loopback CDP)
 
-### 方式一：部署为 Antigravity 原生常驻插件（推荐）
+### Option 1: Install as a Persistent Antigravity Sidecar Plugin (Recommended)
 
 ```bash
 git clone https://github.com/Duoasa/antigravity-quantum-pixel-picker.git
 cd antigravity-quantum-pixel-picker
 
-# 部署至 ~/.gemini/config/plugins/antigravity-quantum-pixel-picker
-# 并自动写入本机 Node 绝对路径到 sidecar.json（防止 GUI 启动找不到 node）
+# Deploys to ~/.gemini/config/plugins/antigravity-quantum-pixel-picker,
+# pins the absolute Node binary path, and enables the sidecar in config.json
 npm run install:plugin
 ```
 
-随后完全退出当前 Antigravity，并按你的操作系统使用 `--remote-debugging-port=0` 重新打开：
+Quit Antigravity completely and relaunch with `--remote-debugging-port=0`:
 
-- **macOS**：
+- **macOS**:
   ```bash
   open -a "/Applications/Antigravity.app" --args --remote-debugging-port=0
   ```
-  > 建议写入 `~/.zshrc` 方便日常一键启动：
+  > Optional shell alias in `~/.zshrc`:
   > ```bash
   > echo 'alias agy-open="open -a \"/Applications/Antigravity.app\" --args --remote-debugging-port=0"' >> ~/.zshrc
   > ```
-- **Windows**：
-  - **推荐**：右键桌面或开始菜单的 `Antigravity` 快捷方式 → **属性** → 在 **目标 (Target)** 末尾追加一个空格与 `--remote-debugging-port=0` → 确定后通过快捷方式重开。
-  - **PowerShell 临时启动**：
+- **Windows**:
+  - **Recommended**: Right-click your `Antigravity` desktop/Start Menu shortcut → **Properties** → append ` --remote-debugging-port=0` to **Target** → click OK and relaunch via the shortcut.
+  - **PowerShell (one-off)**:
     ```powershell
     & "$env:LOCALAPPDATA\Programs\Antigravity\Antigravity.exe" --remote-debugging-port=0
     ```
-- **Linux**：
+- **Linux**:
   ```bash
   antigravity --remote-debugging-port=0
   ```
 
-打开后 Antigravity 会自动拉起插件自带的 Sidecar 守护进程并在 2~3 秒内完成注入，刷新或新开窗口也会自动保持生效。
+Antigravity automatically starts the plugin Sidecar daemon and injects the picker within 2–3 seconds, persisting across reloads and new windows.
 
-### 方式二：免安装单次体验 / 本地热重载开发
+### Option 2: One-Off Injection / Hot-Reload Development
 
-不想安装常驻 Sidecar 时，可在源码目录直接注入当前已打开的 Antigravity 窗口（随时一键还原）：
+Try it without installing a persistent sidecar (instantly reversible):
 
 ```bash
-npm run inject   # 单次实时注入当前 Antigravity 窗口
-npm run watch    # 监听 src/ 改动自动热重载到 Antigravity
-npm run remove   # 立即移除注入，100% 恢复原生模型菜单
+npm run inject   # Inject once into currently open Antigravity windows
+npm run watch    # Watch src/ and hot-reinject on every save
+npm run remove   # Immediately remove and restore the native model menu
 ```
 
-也可以直接用浏览器打开 [preview/index.html](./preview/index.html) 离线预览并调校参数，无需连接 Antigravity。
+You can also open [preview/index.html](./preview/index.html) directly in any browser to preview and tweak the UI & quantum shader offline.
 
-### AI 助手代装标准流程 & 排查清单
-
-如果你让 AI 助手（Antigravity / Claude Code / Codex）代为安装，请按以下标准步骤执行与验收：
+### Standard AI-Agent Install & Verification Flow
 
 ```bash
 git clone https://github.com/Duoasa/antigravity-quantum-pixel-picker.git
 cd antigravity-quantum-pixel-picker
 
-# 1. 部署常驻插件（同步源码并锁定本机 Node 绝对路径）
+# 1. Install plugin and enable sidecar in ~/.gemini/config/config.json
 npm run install:plugin
 
-# 2. 自检安装状态与本地调试端口
+# 2. Verify installation & active CDP port
 npm run status
 ```
 
-- **核对 `--status` 输出**：确认返回 JSON 中 `installed: true`；
-  - 若 `debugPort` 为有效数字，顺手运行 `npm run inject` 即可当场生效，无需重启；
-  - 若 `debugPort: null`，说明当前运行中的 Antigravity 未带 `--remote-debugging-port=0` 启动（常见于客户端在线自动更新后裸启），完全退出（macOS `⌘Q`）后按上面带参命令重开即可。
-- **一键干净卸载**：
+- Check `--status` JSON: confirm `installed: true` and `sidecarEnabled: true`.
+  - If `debugPort` is a valid number, run `npm run inject` to activate immediately.
+  - If `debugPort` is `null`, quit Antigravity (`⌘Q` on macOS) and relaunch with `--remote-debugging-port=0`.
+- **Clean uninstall**:
   ```bash
   npm run remove && npm run uninstall:plugin
   ```
 
-### 快捷键与操作
+### Shortcuts & Controls
 
-| 操作 | 效果 |
+| Action | Behavior |
 | :--- | :--- |
-| **左键点击模型按钮** | 打开 / 关闭量子像素模型选择器 |
-| **`Option/Alt` + 点击模型按钮**（或 `Shift` + 点击） | 绕过拦截，直接呼出 Antigravity 原生菜单（查看用量等） |
-| **`↑` / `↓`** | 切换模型 |
-| **`←` / `→`** | 切换思考档位（紧致磁吸落位） |
-| **`Tab`** | 在「模型」与「用量」顶部标签页之间切换 |
-| **点击轨道 / 拖拽滑块** | 点击紧致磁吸切档；拖拽超过 `3px` 丝滑 1:1 跟手，松手吸附 |
-| **`Enter` / `Esc`** | 确认选中 / 关闭浮层 |
+| **Left-click model trigger** | Toggle the Quantum Pixel Model Picker |
+| **`Option/Alt` + click** (or `Shift` + click) | Bypass and open Antigravity's native menu |
+| **`↑` / `↓`** | Navigate models |
+| **`←` / `→`** | Adjust thinking level (magnetic snap) |
+| **`Tab`** | Switch between **Models** and **Usage** tabs |
+| **Click track / Drag knob** | Click snaps directly to stop; dragging > `3px` scrubs 1:1 and snaps on release |
+| **`Enter` / `Esc`** | Select / Close popover |
 
-### 常见问题与 `Antigravity v2.33.0+` 兼容说明 (FAQ)
+### FAQ (`Antigravity v2.33.0+`)
 
-- **为什么客户端在线更新后界面暂时回到原生菜单？**
-  Antigravity 在线自动更新重启时默认不携带命令行参数，导致 `DevToolsActivePort` 未生成。完全退出客户端后，通过带 `--remote-debugging-port=0` 的命令或快捷方式重开一次即可自动恢复。
-- **会修改 Antigravity 安装包或影响官方功能吗？**
-  不会。全部逻辑均在运行时通过本机回环 CDP 注入前端页面，不改动 `app.asar` 或数据库；执行 `npm run remove` 可在 1 秒内无痕还原。
+- **Why did the picker revert to the native menu after an Antigravity auto-update?**
+  Antigravity's built-in updater relaunches without CLI flags, so `DevToolsActivePort` is not created on that launch. Quit Antigravity and reopen it with `--remote-debugging-port=0` (or via your updated shortcut) to restore automatically.
+- **Does this modify Antigravity binaries or break official features?**
+  No. Everything runs via loopback CDP injection without touching `app.asar` or host databases. Run `npm run remove` to restore the native UI in under a second.
 
 <details>
-<summary><strong>命令行维护工具与仓库目录结构（点击展开）</strong></summary>
+<summary><strong>CLI Commands & Repository Structure (Click to expand)</strong></summary>
 
-#### 常用开发与维护命令
+#### Maintenance Commands
 
 ```bash
-npm run inject           # 单次实时注入当前已打开的 Antigravity 窗口
-npm run watch            # 监听 src/ 改动自动热重载
-npm run remove           # 移除全部注入样式与组件，恢复宿主原生界面
-npm run install:plugin   # 部署至 ~/.gemini/config/plugins/antigravity-quantum-pixel-picker
-npm run uninstall:plugin # 卸载本地插件目录
-npm run status           # 查看插件安装与 DevToolsActivePort 状态
-npm test                 # 运行 Node 内置单元测试套件
+npm run inject           # One-shot inject into open Antigravity windows
+npm run watch            # Watch src/ for live hot-reload
+npm run remove           # Remove injected styles & controller
+npm run install:plugin   # Install to ~/.gemini/config/plugins/antigravity-quantum-pixel-picker
+npm run uninstall:plugin # Remove plugin directory & sidecar config entry
+npm run status           # Inspect install state, sidecar flag, and DevToolsActivePort
+npm test                 # Run Node built-in unit tests
 ```
 
-#### 仓库目录结构
+#### Directory Structure
 
 ```text
 antigravity-quantum-pixel-picker/
-├── plugin.json                 # Antigravity 原生插件清单
-├── LICENSE                     # MIT 开源许可证
+├── plugin.json                 # Antigravity native plugin manifest
+├── LICENSE                     # MIT License
+├── README.md                   # English documentation (default)
+├── README.zh-CN.md             # Simplified Chinese documentation
 ├── assets/
-│   ├── logo.svg                # 插件与 README 矢量图标
-│   └── screenshots/            # 界面预览截图与动态演示素材（待补充）
+│   ├── logo.svg                # Plugin & README vector logo
+│   └── screenshots/            # Real-host preview screenshots
 ├── sidecars/daemon/
-│   ├── sidecar.json            # Sidecar 守护进程配置（自动跟随宿主启动）
-│   └── main.mjs                # 监听 DevToolsActivePort 并通过 CDP 注入与重载保活
+│   ├── sidecar.json            # Sidecar manifest
+│   └── main.mjs                # Loopback CDP daemon & reload persistence
 ├── src/
-│   ├── host-bridge.js          # React Fiber 读写、锁态检测、按模型记忆思考档位
-│   ├── quantum-noise.js        # QuotaView 同款 WebGL2 量子噪点 & 云雾 & 脉冲着色器
-│   ├── codex-picker.css        # Antigravity 原生变量对齐深浅双主题样式
-│   ├── codex-picker.js         # 0ms 事件拦截、圆角方形滑块与弹窗控制器
-│   └── cdp-core.mjs            # 零依赖 CDP WebSocket 客户端与单包组装器
+│   ├── host-bridge.js          # React Fiber bridge, lock guard & effort memory
+│   ├── quantum-noise.js        # QuotaView-inspired WebGL2 quantum noise & FBM cloud shader
+│   ├── codex-picker.css        # Native-aligned Antigravity dark/light styles
+│   ├── codex-picker.js         # 0ms trigger interception, tabs & slider controller
+│   └── cdp-core.mjs            # Zero-dep CDP WebSocket client & bundle builder
 ├── tools/
-│   ├── inject.mjs              # 单次注入 / --watch 热重载 / --remove 卸载脚本
-│   └── install-plugin.mjs      # 安装、状态自检与卸载工具
+│   ├── inject.mjs              # One-shot / --watch / --remove CLI
+│   └── install-plugin.mjs      # Plugin installer, status check & uninstaller
 ├── preview/
-│   └── index.html              # 离线交互预览页（含深浅主题与运行锁模拟）
+│   └── index.html              # Offline interactive browser preview
 └── test/
-    ├── host-bridge.test.mjs    # React Fiber 桥接与档位记忆单测
-    └── cdp-and-picker.test.mjs # CDP 打包、量子噪点预设与弹窗生命周期单测
+    ├── host-bridge.test.mjs    # React Fiber bridge & lock-state tests
+    └── cdp-and-picker.test.mjs # CDP bundler, quantum presets & UI lifecycle tests
 ```
 
 </details>
 
 ---
 
-## 开源协议与致谢 (License & Credits)
+## License & Credits
 
-- 本项目采用 **[MIT License](./LICENSE)** 开源（`Copyright (c) 2026 Duoasa`）。
-- 量子像素噪点晶格与压缩上下文云雾着色器改编自 [**Duoasa/QuotaView**](https://github.com/Duoasa/QuotaView)。
-- 零改包 CDP 注入与 React Fiber 宿主桥接思路参考了 [**RMvdesi/obsidian-prism**](https://github.com/RMvdesi/obsidian-prism) 与 [**LLYSH-HANNARI/antigravity-Codex-Claude-effort-slider**](https://github.com/LLYSH-HANNARI/antigravity-Codex-Claude-effort-slider)。
+- Licensed under the **[MIT License](./LICENSE)** (`Copyright (c) 2026 Duoasa`).
+- Quantum pixel lattice and compression-context mist shaders adapted from [**Duoasa/QuotaView**](https://github.com/Duoasa/QuotaView).
+- Zero-ASAR CDP injection and React Fiber host-bridging patterns inspired by [**RMvdesi/obsidian-prism**](https://github.com/RMvdesi/obsidian-prism) and [**LLYSH-HANNARI/antigravity-Codex-Claude-effort-slider**](https://github.com/LLYSH-HANNARI/antigravity-Codex-Claude-effort-slider).
