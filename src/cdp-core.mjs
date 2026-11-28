@@ -195,6 +195,40 @@ export class CdpSession {
   }
 }
 
+export const PICKER_STATE_EXPRESSION = `(() => {
+  if (window.__agCodexModelPicker) {
+    return { status: 'mounted', hash: window.__agCodexModelPickerHash };
+  }
+  if (document.readyState === 'loading' && window.__agCodexPickerPending) {
+    return { status: 'waiting-for-dom', hash: window.__agCodexPickerPending.hash };
+  }
+  if (window.__agCodexPickerRemovedHash) {
+    return { status: 'removed', hash: window.__agCodexPickerRemovedHash };
+  }
+  return { status: 'missing', hash: null };
+})()`;
+
+// Register first so a navigation between registration and evaluation is covered.
+export async function ensurePickerInTarget(entry, bundle) {
+  const { session } = entry;
+  if (entry.hash !== bundle.hash) {
+    const added = await session.send('Page.addScriptToEvaluateOnNewDocument', { source: bundle.expression });
+    if (!added?.identifier) throw new Error('Missing new-document script identifier');
+    if (entry.scriptId) {
+      await session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.scriptId });
+    }
+    entry.scriptId = added.identifier;
+    entry.hash = bundle.hash;
+  }
+  const current = await session.evaluate(PICKER_STATE_EXPRESSION);
+  if (current?.hash === bundle.hash) {
+    return;
+  }
+  const result = await session.evaluate(bundle.expression);
+  if (!result?.ok) throw new Error('Picker did not mount');
+  return result.status;
+}
+
 export function buildInjectBundle(rootDir = ROOT_DIR) {
   const bridgeSrc = fs.readFileSync(path.join(rootDir, 'src', 'host-bridge.js'), 'utf8');
   const quantumSrc = fs.readFileSync(path.join(rootDir, 'src', 'quantum-noise.js'), 'utf8');
@@ -218,24 +252,33 @@ export function buildInjectBundle(rootDir = ROOT_DIR) {
   if (window.__agCodexModelPicker && window.__agCodexModelPickerHash === TARGET_HASH) {
     return { ok: true, status: 'already-mounted', hash: TARGET_HASH };
   }
+  const pending = window.__agCodexPickerPending;
+  if (pending?.hash === TARGET_HASH && document.readyState === 'loading') {
+    return { ok: true, status: 'waiting-for-dom', hash: TARGET_HASH };
+  }
+  if (pending) document.removeEventListener('DOMContentLoaded', pending.boot);
+  delete window.__agCodexPickerPending;
+  delete window.__agCodexPickerRemovedHash;
   try { window.__agCodexModelPicker?.destroy?.(); } catch {}
   ${bridgeSrc}
   ${quantumSrc}
   ${pickerSrc}
   const cssText = ${JSON.stringify(cssSrc)};
   const boot = () => {
+    delete window.__agCodexPickerPending;
     const factory = window.__agCodexPickerFactory || globalThis.__agCodexPickerFactory;
     const bridge = window.__agCodexHostBridge || globalThis.__agCodexHostBridge;
     const quantumNoise = window.__agQuantumNoise || globalThis.__agQuantumNoise;
-    if (!factory || !bridge) return;
-    factory.mountCodexModelPicker({ window, document, bridge, quantumNoise, cssText });
+    const controller = factory?.mountCodexModelPicker({ window, document, bridge, quantumNoise, cssText });
+    if (!controller) throw new Error('Picker controller unavailable');
     window.__agCodexModelPickerHash = TARGET_HASH;
   };
   if (document.readyState === 'loading') {
+    window.__agCodexPickerPending = { hash: TARGET_HASH, boot };
     document.addEventListener('DOMContentLoaded', boot, { once: true });
-  } else {
-    boot();
+    return { ok: true, status: 'waiting-for-dom', hash: TARGET_HASH };
   }
+  boot();
   return { ok: true, status: 'mounted', hash: TARGET_HASH };
 })()`;
 
@@ -243,6 +286,10 @@ export function buildInjectBundle(rootDir = ROOT_DIR) {
 }
 
 export const REMOVE_EXPRESSION = `(() => {
+  const pending = window.__agCodexPickerPending;
+  window.__agCodexPickerRemovedHash = pending?.hash || window.__agCodexModelPickerHash || window.__agCodexPickerRemovedHash;
+  if (pending) document.removeEventListener('DOMContentLoaded', pending.boot);
+  delete window.__agCodexPickerPending;
   try { window.__agCodexModelPicker?.destroy?.(); } catch {}
   try { document.getElementById('ag-codex-picker-styles')?.remove(); } catch {}
   try { document.getElementById('ag-codex-picker-root')?.remove(); } catch {}

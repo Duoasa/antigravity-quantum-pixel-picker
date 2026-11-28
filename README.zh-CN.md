@@ -164,7 +164,7 @@ npm run status
 ```
 
 - **核对 `--status` 输出**：确认返回 JSON 中 `installed: true` 且 `sidecarEnabled: true`；
-  - 若 `debugPort` 为有效数字，顺手运行 `npm run inject` 即可当场生效，无需重启；
+  - `debugEndpointReachable` 显示调试端口能否连接。`windows` 列出每个匹配窗口的选择器状态和代码哈希。`mounted` 表示已经挂载，`waiting-for-dom` 表示正在等待页面加载。
   - 若 `debugPort: null`，说明当前运行中的 Antigravity 未带 `--remote-debugging-port=0` 启动（常见于客户端在线自动更新后裸启），完全退出（macOS `⌘Q`）后按上面带参命令重开即可。
 - **一键干净卸载**：
   ```bash
@@ -204,6 +204,8 @@ npm run uninstall:plugin # 卸载本地插件目录并清理 Sidecar 配置
 npm run status           # 查看插件安装、Sidecar 与 DevToolsActivePort 状态
 npm test                 # 运行 Node 内置单元测试套件
 ```
+
+运行 `npm test` 时，将 `PICKER_CHROME_BINARY` 设为本机 Chrome 或 Chromium 的可执行文件路径，即可一并运行真实浏览器的重载回归测试。
 
 #### 仓库目录结构
 

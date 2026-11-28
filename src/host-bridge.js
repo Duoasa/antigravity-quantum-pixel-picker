@@ -343,7 +343,7 @@
         : null) ||
       null;
 
-    const pickFn = (obj, name) => (obj && typeof obj[name] === 'function' ? obj[name] : null);
+    const pickFn = (obj, name) => (typeof obj?.[name] === 'function' ? obj[name].bind(obj) : null);
     const userStatus = selectorCtx?.userStatus || outerPopoverProps?.userStatus || innerPopoverProps?.userStatus || null;
     const refreshModels = pickFn(selectorCtx, 'refreshModels') || pickFn(outerPopoverProps, 'refreshModels');
     const retrieveUserQuotaSummary = rpcCtx
@@ -479,7 +479,7 @@
     });
   }
 
-  function resolveActivePlanner(ctx) {
+  function resolveActivePlanner(ctx, allowFirstOption = true) {
     if (!ctx || !Array.isArray(ctx.orchestratorPlanners) || ctx.orchestratorPlanners.length === 0) return null;
     const match = (ref) => {
       if (!ref) return null;
@@ -488,7 +488,7 @@
         ctx.orchestratorPlanners.find((p) => p && (p.value === ref || p.modelId === ref || p.label === ref)) || null
       );
     };
-    return match(ctx.orchestratorPick?.model) || match(ctx.orchestratorDefaultPlanner) || ctx.orchestratorPlanners[0];
+    return match(ctx.orchestratorPick?.model) || match(ctx.orchestratorDefaultPlanner) || (allowFirstOption ? ctx.orchestratorPlanners[0] : null);
   }
 
   function pickPreferredLevel(group, preferredEffort, rememberedEffort) {
@@ -522,13 +522,18 @@
     } catch {}
   }
 
+  function setterAccepted(result) {
+    if (result && typeof result.then === 'function') {
+      return Promise.resolve(result).then((value) => value !== false, () => false);
+    }
+    return result !== false;
+  }
+
   function commitModelOption(ctx, targetOption, doc, anchorBtn) {
     if (!ctx || !targetOption || !targetOption.label) return false;
     try {
       if (typeof ctx.setModelConfigByLabelForConversation === 'function') {
-        ctx.setModelConfigByLabelForConversation(targetOption.label, ctx.conversationId, false);
-        ctx.selectedModel = targetOption;
-        return true;
+        return setterAccepted(ctx.setModelConfigByLabelForConversation(targetOption.label, ctx.conversationId, false));
       }
 
       if (typeof ctx.unwrappedSetSelectedModel === 'function') {
@@ -547,8 +552,7 @@
         };
         editor?.addEventListener?.('focus', preventSteal, true);
         try {
-          ctx.unwrappedSetSelectedModel(targetOption);
-          ctx.selectedModel = targetOption;
+          const accepted = setterAccepted(ctx.unwrappedSetSelectedModel(targetOption));
           if (editor && doc && doc.activeElement === editor) {
             try {
               editor.blur();
@@ -559,16 +563,14 @@
               } catch {}
             }
           }
+          return accepted;
         } finally {
           editor?.removeEventListener?.('focus', preventSteal, true);
         }
-        return true;
       }
 
       if (typeof ctx.setCurrentModelConfigByLabel === 'function') {
-        ctx.setCurrentModelConfigByLabel(targetOption.label);
-        ctx.selectedModel = targetOption;
-        return true;
+        return setterAccepted(ctx.setCurrentModelConfigByLabel(targetOption.label));
       }
     } catch {}
     return false;
@@ -586,9 +588,7 @@
         : plannerOption.value !== undefined && plannerOption.value !== null && plannerOption.value !== ''
           ? plannerOption.value
           : plannerOption.modelId || plannerOption.label;
-      ctx.orchestratorPick.select(val, plannerOption);
-      ctx.orchestratorPick.model = plannerOption;
-      return true;
+      return setterAccepted(ctx.orchestratorPick.select(val, plannerOption));
     } catch {
       return false;
     }
