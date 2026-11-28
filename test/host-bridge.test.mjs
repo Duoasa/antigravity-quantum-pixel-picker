@@ -153,3 +153,73 @@ test('isModelTriggerLocked allows mid-turn switching on Antigravity v2.35+ while
   };
   assert.equal(bridge.isModelTriggerLocked(trulyLockedBtn, null), true);
 });
+
+test('normalizeQuotaSummary parses RPC quota groups and falls back to model quotaInfo', async () => {
+  const rpcPayload = {
+    response: {
+      groups: [
+        {
+          displayName: 'Gemini Models',
+          description: 'Models within this group: Gemini 4 Neon, Gemini 4 Carbon',
+          buckets: [
+            {
+              bucketId: 'gemini-weekly',
+              displayName: 'Weekly Limit Remaining',
+              window: 'weekly',
+              remaining: { case: 'remainingFraction', value: 0.76 },
+              resetTime: { seconds: '1796305316', nanos: 0 },
+            },
+            {
+              bucketId: 'gemini-5h',
+              displayName: 'Five Hour Limit Remaining',
+              window: '5h',
+              remaining: { case: 'remainingFraction', value: 0.91 },
+              resetTime: { seconds: 1795869131n, nanos: 0 },
+            },
+          ],
+        },
+      ],
+    },
+  };
+  const mockCtx = {
+    userStatus: {
+      userTier: {
+        name: 'Google AI Pro',
+        availableCredits: [{ creditAmount: '120', minimumCreditAmountForUsage: '50' }],
+      },
+    },
+    modelOptions: [
+      {
+        label: 'Gemini 4 Neon (High)',
+        quotaInfo: { remainingFraction: 0.92, resetTime: { seconds: '1795869131', nanos: 0 } },
+      },
+      {
+        label: 'Claude Opus 5.5 (High)',
+        quotaInfo: { remainingFraction: 1, resetTime: { seconds: '1795870697', nanos: 0 } },
+      },
+    ],
+    async retrieveUserQuotaSummary() {
+      return rpcPayload;
+    },
+  };
+
+  const rpcSummary = await bridge.fetchHostQuotaSummary(mockCtx);
+  assert.equal(rpcSummary.source, 'rpc');
+  assert.equal(rpcSummary.tier.tierName, 'Google AI Pro');
+  assert.equal(rpcSummary.tier.credits, 120);
+  assert.equal(rpcSummary.groups.length, 1);
+  assert.equal(rpcSummary.groups[0].modelsSummary, 'Gemini 4 Neon, Gemini 4 Carbon');
+  assert.equal(rpcSummary.groups[0].buckets.length, 2);
+  assert.equal(rpcSummary.groups[0].buckets[0].remainingFraction, 0.76);
+  assert.equal(rpcSummary.groups[0].buckets[1].resetTimeMs, 1795869131000);
+
+  // Fallback to modelOptions[].quotaInfo when RPC is absent
+  const fallbackSummary = await bridge.fetchHostQuotaSummary({
+    userStatus: mockCtx.userStatus,
+    modelOptions: mockCtx.modelOptions,
+  });
+  assert.equal(fallbackSummary.source, 'models');
+  assert.equal(fallbackSummary.groups.length, 2);
+  assert.equal(fallbackSummary.groups[0].buckets[0].remainingFraction, 0.92);
+  assert.equal(fallbackSummary.groups[1].buckets[0].remainingFraction, 1);
+});

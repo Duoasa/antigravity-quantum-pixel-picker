@@ -208,10 +208,69 @@
         },
       };
 
+      const nowSec = Math.floor(Date.now() / 1000);
+      const mockRpcCtx = {
+        async retrieveUserQuotaSummary() {
+          return {
+            response: {
+              groups: [
+                {
+                  displayName: 'Gemini Models',
+                  description:
+                    'Models within this group: Gemini 4 Neon, Gemini 4 Carbon, Gemini 4 Hydrogen, Orchestrator',
+                  buckets: [
+                    {
+                      bucketId: 'gemini-weekly',
+                      displayName: 'Weekly Limit Remaining',
+                      window: 'weekly',
+                      remaining: { case: 'remainingFraction', value: 0.76 },
+                      resetTime: { seconds: String(nowSec + 5 * 86400 + 5 * 3600), nanos: 0 },
+                    },
+                    {
+                      bucketId: 'gemini-5h',
+                      displayName: 'Five Hour Limit Remaining',
+                      window: '5h',
+                      remaining: { case: 'remainingFraction', value: 0.38 },
+                      resetTime: { seconds: String(nowSec + 4 * 3600 + 25 * 60), nanos: 0 },
+                    },
+                  ],
+                },
+                {
+                  displayName: 'Claude and GPT models',
+                  description: 'Models within this group: Claude Opus 4.5, Claude Sonnet 4.5, GPT-5 Codex',
+                  buckets: [
+                    {
+                      bucketId: '3p-weekly',
+                      displayName: 'Weekly Limit Remaining',
+                      window: 'weekly',
+                      remaining: { case: 'remainingFraction', value: 1 },
+                    },
+                    {
+                      bucketId: '3p-5h',
+                      displayName: 'Five Hour Limit Remaining',
+                      window: '5h',
+                      remaining: { case: 'remainingFraction', value: 0.14 },
+                      resetTime: { seconds: String(nowSec + 48 * 60), nanos: 0 },
+                    },
+                  ],
+                },
+              ],
+            },
+          };
+        },
+      };
+
       const mockSelectorCtx = {
         effortIndex: new Map(),
         modelOptions: mockOptions,
         selectedModel: state.selected,
+        userStatus: {
+          pro: true,
+          userTier: {
+            name: 'Google AI Pro',
+            availableCredits: [{ creditType: 1, creditAmount: '0', minimumCreditAmountForUsage: '50' }],
+          },
+        },
         orchestratorPlanners: mockPlanners,
         orchestratorDefaultPlanner: mockPlanners[1],
         orchestratorPick: {
@@ -225,7 +284,8 @@
         },
       };
 
-      const rootFiber = { memoizedProps: { value: mockGlobalCtx }, return: null };
+      const rpcFiber = { memoizedProps: { value: mockRpcCtx }, return: null };
+      const rootFiber = { memoizedProps: { value: mockGlobalCtx }, return: rpcFiber };
       const convFiber = { memoizedProps: { conversationId: 'preview-conv-1', placement: 'bottom' }, return: rootFiber };
       const ctxFiber = { memoizedProps: { value: mockSelectorCtx }, return: convFiber };
       triggerEl.__reactFiber$mock = { memoizedProps: {}, return: ctxFiber };

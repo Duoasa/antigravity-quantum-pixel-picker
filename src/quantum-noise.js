@@ -1,12 +1,12 @@
 /**
  * Quantum Noise Background Renderer (WebGL2 + Canvas2D fallback)
  * Adapts QuotaView's quantum starlight lattice & FBM cloud shaders to Antigravity's
- * reasoning effort tiers:
+ * reasoning effort tiers (ascending spectral energy: White -> Cyan -> Blue -> Violet):
  *  - Off / Minimal / Low: Neutral silver-white compression-context mist & coherent grains
- *  - Medium: Balanced cyan-teal quantum coherence & gentle drift
- *  - High: Accelerated warm amber-gold starlight transport flow
+ *  - Medium: Balanced cyan (~485nm) quantum coherence & gentle drift
+ *  - High: Accelerated electric cobalt-blue (~455nm) starlight transport flow
  *  - Extra / Ultra / Max: Linear quantum pulse bursts (zero snake-wave) with adjacent
- *    indigo -> blue-violet -> violet -> orchid -> magenta spectrum & boosted star-flash glints
+ *    indigo -> blue-violet -> violet -> orchid -> magenta (~400nm) spectrum & boosted star-flash glints
  */
 (function (root, factory) {
   const api = factory();
@@ -94,22 +94,22 @@
       accentDark: '#2dd4bf',
       accentLight: '#0d9488',
     }),
-    // High: Faster linear drift + crisp amber-gold transport stream
+    // High: Faster linear drift + crisp electric blue (~455nm) transport stream
     high: Object.freeze({
       weights: [0.0, 1.0, 0.36, 0.0],
       velocity: [-34.0, 0.0],
       rate: 1.95,
       visibility: 1.0,
-      energy: 1.10,
+      energy: 1.12,
       cloudAmount: 0.0,
-      pulseStrength: 0.32,
-      sparkleBoost: 0.28,
+      pulseStrength: 0.34,
+      sparkleBoost: 0.32,
       spectralSpread: 0.0,
-      deep: [0.66, 0.36, 0.05],
-      mid: [0.96, 0.64, 0.14],
-      highlight: [1.0, 0.91, 0.62],
-      accentDark: '#fbbf24',
-      accentLight: '#d97706',
+      deep: [0.09, 0.24, 0.74],
+      mid: [0.22, 0.52, 0.99],
+      highlight: [0.72, 0.88, 1.0],
+      accentDark: '#60a5fa',
+      accentLight: '#2563eb',
     }),
     // Extra / Ultra: Zero snake motion, strong quantum pulses, adjacent purple spectrum, intense star-flashes
     xhigh: Object.freeze({

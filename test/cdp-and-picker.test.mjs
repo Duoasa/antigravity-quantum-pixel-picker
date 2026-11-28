@@ -390,3 +390,90 @@ test('codex picker intercepts trigger, switches model & effort, and cleans up on
   assert.equal(doc.getElementById(pickerFactory.STYLE_ID), null);
   assert.equal(win.__agCodexModelPicker, undefined);
 });
+
+test('sidecar daemon keeps its polling timer referenced so it does not exit when idle', () => {
+  const daemonSrc = fs.readFileSync(path.join(ROOT_DIR, 'sidecars', 'daemon', 'main.mjs'), 'utf8');
+  assert.doesNotMatch(daemonSrc, /pollTimer\.unref\b/);
+});
+
+test('top tab switcher toggles between Models and Usage views and renders quota cards', async () => {
+  const { win, doc } = createFakeEnv();
+  const trigger = doc.createElement('button');
+  trigger.setAttribute('data-testid', 'model-selector-trigger');
+  doc.body.appendChild(trigger);
+
+  const options = [
+    { label: 'Gemini 4 Neon (Low)', value: 'neon-low' },
+    { label: 'Gemini 4 Neon (High)', value: 'neon-high' },
+  ];
+  const mockCtx = {
+    modelOptions: options,
+    selectedModel: options[1],
+    effortIndex: new Map(),
+    orchestratorPlanners: [],
+    userStatus: {
+      userTier: { name: 'Google AI Pro', availableCredits: [{ creditAmount: '0' }] },
+    },
+    async retrieveUserQuotaSummary() {
+      return {
+        response: {
+          groups: [
+            {
+              displayName: 'Gemini Models',
+              description: 'Models within this group: Gemini 4 Neon',
+              buckets: [
+                {
+                  bucketId: 'gemini-weekly',
+                  displayName: 'Weekly Limit Remaining',
+                  window: 'weekly',
+                  remaining: { case: 'remainingFraction', value: 0.76 },
+                },
+                {
+                  bucketId: 'gemini-5h',
+                  displayName: 'Five Hour Limit Remaining',
+                  window: '5h',
+                  remaining: { case: 'remainingFraction', value: 0.91 },
+                },
+              ],
+            },
+          ],
+        },
+      };
+    },
+  };
+  win.__agCodexMockHost = mockCtx;
+
+  const ctrl = pickerFactory.mountCodexModelPicker({
+    window: win,
+    document: doc,
+    bridge,
+    cssText: '.acp-popover {}',
+  });
+  ctrl.open(trigger);
+  assert.equal(ctrl.getState().activeTab, 'models');
+
+  const tabs = doc.body.querySelectorAll('.acp-tab');
+  assert.equal(tabs.length, 2);
+  tabs[1].dispatch('click', { stopPropagation() {} }, false);
+  assert.equal(ctrl.getState().activeTab, 'usage');
+
+  // Allow async retrieveUserQuotaSummary promise to flush
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(ctrl.getState().usageGroupCount, 1);
+  const cards = doc.body.querySelectorAll('.acp-usage-card');
+  assert.equal(cards.length, 1);
+  const pcts = doc.body.querySelectorAll('.acp-usage-bucket-pct').map((el) => el.textContent);
+  assert.deepEqual(pcts, ['76%', '91%']);
+
+  // Tab key switches back to Models
+  doc.dispatch('keydown', {
+    key: 'Tab',
+    preventDefault() {},
+    stopPropagation() {},
+    stopImmediatePropagation() {},
+  });
+  assert.equal(ctrl.getState().activeTab, 'models');
+
+  ctrl.destroy();
+});

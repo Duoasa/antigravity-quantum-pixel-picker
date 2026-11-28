@@ -291,6 +291,7 @@
     let conversationId;
     let hasConversationSelector = false;
     let globalModelCtx = null;
+    let rpcCtx = null;
 
     let cur = startFiber;
     for (let step = 0; cur && step < 500; step += 1, cur = cur.return) {
@@ -316,7 +317,10 @@
       if (!globalModelCtx && val && typeof val === 'object' && typeof val.setModelConfigByLabelForConversation === 'function') {
         globalModelCtx = val;
       }
-      if (selectorCtx && outerPopoverProps && hasConversationSelector && globalModelCtx) break;
+      if (!rpcCtx && val && typeof val === 'object' && typeof val.retrieveUserQuotaSummary === 'function') {
+        rpcCtx = val;
+      }
+      if (selectorCtx && outerPopoverProps && hasConversationSelector && globalModelCtx && rpcCtx) break;
     }
 
     if (!selectorCtx && !innerPopoverProps && !outerPopoverProps && !globalModelCtx) return null;
@@ -340,11 +344,19 @@
       null;
 
     const pickFn = (obj, name) => (obj && typeof obj[name] === 'function' ? obj[name] : null);
+    const userStatus = selectorCtx?.userStatus || outerPopoverProps?.userStatus || innerPopoverProps?.userStatus || null;
+    const refreshModels = pickFn(selectorCtx, 'refreshModels') || pickFn(outerPopoverProps, 'refreshModels');
+    const retrieveUserQuotaSummary = rpcCtx
+      ? (req) => rpcCtx.retrieveUserQuotaSummary(req || {})
+      : null;
 
     return {
       effortIndex: selectorCtx?.effortIndex instanceof Map ? selectorCtx.effortIndex : null,
       modelOptions: Array.isArray(modelOptions) ? modelOptions : [],
       selectedModel,
+      userStatus,
+      refreshModels,
+      retrieveUserQuotaSummary,
       orchestratorPlanners: Array.isArray(selectorCtx?.orchestratorPlanners) ? selectorCtx.orchestratorPlanners : [],
       orchestratorPlannerIndex:
         selectorCtx?.orchestratorPlannerIndex instanceof Map ? selectorCtx.orchestratorPlannerIndex : null,
@@ -582,6 +594,208 @@
     }
   }
 
+  /* ── Usage / Quota Summary Normalization ──────────────────────────────── */
+
+  function parseResetTimeMs(resetTime) {
+    if (!resetTime) return null;
+    if (typeof resetTime === 'number' && Number.isFinite(resetTime)) {
+      return resetTime > 1e12 ? resetTime : resetTime * 1000;
+    }
+    if (typeof resetTime === 'string') {
+      const asNum = Number(resetTime);
+      if (Number.isFinite(asNum) && asNum > 0) return asNum > 1e12 ? asNum : asNum * 1000;
+      const parsed = Date.parse(resetTime);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+    if (typeof resetTime === 'object') {
+      const secRaw = resetTime.seconds;
+      if (secRaw !== undefined && secRaw !== null) {
+        const sec = Number(typeof secRaw === 'bigint' ? secRaw.toString() : secRaw);
+        const nanos = Number(resetTime.nanos || 0);
+        if (Number.isFinite(sec) && sec > 0) {
+          return sec * 1000 + Math.floor((Number.isFinite(nanos) ? nanos : 0) / 1e6);
+        }
+      }
+    }
+    return null;
+  }
+
+  function extractBucketFraction(bucket) {
+    if (!bucket || typeof bucket !== 'object') return null;
+    let raw = null;
+    if (bucket.remaining && typeof bucket.remaining === 'object') {
+      if (bucket.remaining.case === 'remainingFraction' || typeof bucket.remaining.value === 'number') {
+        raw = bucket.remaining.value;
+      }
+    } else if (typeof bucket.remainingFraction === 'number') {
+      raw = bucket.remainingFraction;
+    }
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return null;
+    return Math.max(0, Math.min(1, raw));
+  }
+
+  function extractModelsFromDescription(desc) {
+    const text = String(desc || '').trim();
+    if (!text) return '';
+    const stripped = text.replace(/^Models within this group\s*[:：]\s*/i, '').trim();
+    return stripped;
+  }
+
+  function extractTierSummary(userStatus) {
+    if (!userStatus || typeof userStatus !== 'object') return null;
+    const tierName =
+      String(userStatus?.userTier?.name || userStatus?.planStatus?.planInfo?.planName || '').trim() ||
+      (userStatus.pro ? 'Pro' : '');
+    let credits = null;
+    let minCreditsForUsage = null;
+    const availList = userStatus?.userTier?.availableCredits;
+    if (Array.isArray(availList) && availList.length > 0) {
+      const first = availList[0];
+      const amt = Number(typeof first?.creditAmount === 'bigint' ? first.creditAmount.toString() : first?.creditAmount);
+      if (Number.isFinite(amt)) credits = amt;
+      const minAmt = Number(
+        typeof first?.minimumCreditAmountForUsage === 'bigint'
+          ? first.minimumCreditAmountForUsage.toString()
+          : first?.minimumCreditAmountForUsage
+      );
+      if (Number.isFinite(minAmt)) minCreditsForUsage = minAmt;
+    }
+    if (!tierName && credits === null) return null;
+    return { tierName, credits, minCreditsForUsage };
+  }
+
+  function buildFallbackQuotaFromModels(modelOptions) {
+    if (!Array.isArray(modelOptions) || modelOptions.length === 0) return [];
+    const pools = new Map();
+    const order = [];
+    for (const opt of modelOptions) {
+      if (!opt || typeof opt.label !== 'string' || !opt.quotaInfo) continue;
+      const frac = extractBucketFraction(opt.quotaInfo);
+      if (frac === null) continue;
+      const resetMs = parseResetTimeMs(opt.quotaInfo.resetTime);
+      const parsed = parseModelLabel(opt.label);
+      const baseName = parsed ? parsed.baseName : opt.label.trim();
+      const vendor = inferVendor(baseName);
+      const poolKey = vendor === 'google' || vendor === 'orchestrator' ? 'gemini' : 'third-party';
+      let pool = pools.get(poolKey);
+      if (!pool) {
+        pool = {
+          displayName: poolKey === 'gemini' ? 'Gemini Models' : 'Claude and GPT models',
+          models: new Set(),
+          remainingFraction: frac,
+          resetTimeMs: resetMs,
+        };
+        pools.set(poolKey, pool);
+        order.push(poolKey);
+      } else {
+        if (frac < pool.remainingFraction) pool.remainingFraction = frac;
+        if (!pool.resetTimeMs && resetMs) pool.resetTimeMs = resetMs;
+      }
+      pool.models.add(baseName);
+    }
+
+    return order.map((key) => {
+      const pool = pools.get(key);
+      return {
+        displayName: pool.displayName,
+        description: '',
+        modelsSummary: [...pool.models].join(', '),
+        buckets: [
+          {
+            bucketId: `${key}-quota`,
+            displayName: 'Quota Remaining',
+            description: '',
+            window: '5h',
+            remainingFraction: pool.remainingFraction,
+            resetTimeMs: pool.resetTimeMs,
+            disabled: false,
+          },
+        ],
+      };
+    });
+  }
+
+  function normalizeQuotaSummary(rpcResponse, ctx) {
+    const payload = rpcResponse?.response || rpcResponse || null;
+    const tier = extractTierSummary(ctx?.userStatus);
+    const groups = [];
+    let source = 'none';
+    let note = '';
+
+    if (payload && typeof payload === 'object') {
+      if (typeof payload.description === 'string') note = payload.description.trim();
+      if (Array.isArray(payload.groups) && payload.groups.length > 0) {
+        source = 'rpc';
+        for (const g of payload.groups) {
+          if (!g || typeof g !== 'object') continue;
+          const buckets = (Array.isArray(g.buckets) ? g.buckets : [])
+            .map((b) => ({
+              bucketId: String(b?.bucketId || ''),
+              displayName: String(b?.displayName || ''),
+              description: String(b?.description || ''),
+              window: String(b?.window || ''),
+              remainingFraction: extractBucketFraction(b),
+              resetTimeMs: parseResetTimeMs(b?.resetTime),
+              disabled: Boolean(b?.disabled),
+            }))
+            .filter((b) => b.remainingFraction !== null || b.displayName);
+          groups.push({
+            displayName: String(g.displayName || ''),
+            description: String(g.description || ''),
+            modelsSummary: extractModelsFromDescription(g.description),
+            buckets,
+          });
+        }
+      } else if (Array.isArray(payload.buckets) && payload.buckets.length > 0) {
+        source = 'rpc';
+        groups.push({
+          displayName: '',
+          description: '',
+          modelsSummary: '',
+          buckets: payload.buckets
+            .map((b) => ({
+              bucketId: String(b?.bucketId || ''),
+              displayName: String(b?.displayName || ''),
+              description: String(b?.description || ''),
+              window: String(b?.window || ''),
+              remainingFraction: extractBucketFraction(b),
+              resetTimeMs: parseResetTimeMs(b?.resetTime),
+              disabled: Boolean(b?.disabled),
+            }))
+            .filter((b) => b.remainingFraction !== null || b.displayName),
+        });
+      }
+    }
+
+    if (groups.length === 0 && ctx?.modelOptions) {
+      const fallbackGroups = buildFallbackQuotaFromModels(ctx.modelOptions);
+      if (fallbackGroups.length > 0) {
+        source = 'models';
+        groups.push(...fallbackGroups);
+      }
+    }
+
+    return {
+      source,
+      tier,
+      groups,
+      note,
+      fetchedAt: Date.now(),
+    };
+  }
+
+  async function fetchHostQuotaSummary(ctx) {
+    if (!ctx) return normalizeQuotaSummary(null, null);
+    if (typeof ctx.retrieveUserQuotaSummary === 'function') {
+      try {
+        const res = await ctx.retrieveUserQuotaSummary({});
+        const norm = normalizeQuotaSummary(res, ctx);
+        if (norm.groups.length > 0) return norm;
+      } catch {}
+    }
+    return normalizeQuotaSummary(null, ctx);
+  }
+
   function detectDarkTheme(doc, win) {
     try {
       const rootEl = doc?.documentElement;
@@ -625,6 +839,10 @@
     dismissNativeMenu,
     commitModelOption,
     commitOrchestratorPlanner,
+    parseResetTimeMs,
+    extractTierSummary,
+    normalizeQuotaSummary,
+    fetchHostQuotaSummary,
     detectDarkTheme,
   };
 });

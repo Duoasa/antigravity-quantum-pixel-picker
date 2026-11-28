@@ -96,11 +96,15 @@ async function tick() {
 
 function scheduleNext() {
   if (!running) return;
+  // Keep pollTimer ref'd so the daemon stays alive while waiting for DevToolsActivePort or new windows.
   pollTimer = setTimeout(async () => {
-    await tick();
+    try {
+      await tick();
+    } catch (err) {
+      log(`Tick error: ${err?.message || err}`);
+    }
     scheduleNext();
   }, POLL_INTERVAL_MS);
-  pollTimer.unref?.();
 }
 
 function shutdown() {

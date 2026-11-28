@@ -51,6 +51,7 @@
     ).toLowerCase();
     if (lang.startsWith('zh')) {
       return {
+        isZh: true,
         selectModel: '选择模型',
         filterPlaceholder: '筛选模型...',
         noMatch: '没有匹配的模型',
@@ -60,9 +61,22 @@
         nativeMenu: '原生菜单',
         kbdHint: '↑↓ 模型 · ←→ 档位',
         noContext: '未读取到宿主模型上下文',
+        tabModels: '模型',
+        tabUsage: '用量',
+        refreshUsage: '刷新用量',
+        usageUnavailable: '暂无可用用量数据',
+        openNativeMenu: '打开原生菜单查看',
+        weeklyLimit: '每周额度',
+        fiveHourLimit: '5 小时额度',
+        quotaLimit: '剩余额度',
+        fullQuota: '已满额',
+        unavailable: '暂不可用',
+        creditsLabel: 'AI 积分',
+        resetsSoon: '即将重置',
       };
     }
     return {
+      isZh: false,
       selectModel: 'Select model',
       filterPlaceholder: 'Filter models...',
       noMatch: 'No matching models',
@@ -72,7 +86,80 @@
       nativeMenu: 'Native menu',
       kbdHint: '↑↓ Model · ←→ Level',
       noContext: 'Model context unavailable',
+      tabModels: 'Models',
+      tabUsage: 'Usage',
+      refreshUsage: 'Refresh usage',
+      usageUnavailable: 'Usage data unavailable',
+      openNativeMenu: 'Open native menu',
+      weeklyLimit: 'Weekly Limit',
+      fiveHourLimit: '5-Hour Limit',
+      quotaLimit: 'Quota Remaining',
+      fullQuota: 'Full quota',
+      unavailable: 'Unavailable',
+      creditsLabel: 'Credits',
+      resetsSoon: 'Resets soon',
     };
+  }
+
+  function createSvgRefresh(doc) {
+    const svg = doc.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    const p1 = doc.createElementNS(SVG_NS, 'path');
+    p1.setAttribute('d', 'M13.25 8a5.25 5.25 0 1 1-1.35-3.52');
+    p1.setAttribute('stroke', 'currentColor');
+    p1.setAttribute('stroke-width', '1.5');
+    p1.setAttribute('stroke-linecap', 'round');
+    const p2 = doc.createElementNS(SVG_NS, 'path');
+    p2.setAttribute('d', 'M13.25 2.75v2.75H10.5');
+    p2.setAttribute('stroke', 'currentColor');
+    p2.setAttribute('stroke-width', '1.5');
+    p2.setAttribute('stroke-linecap', 'round');
+    p2.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(p1);
+    svg.appendChild(p2);
+    return svg;
+  }
+
+  function localizeGroupName(name, t) {
+    const clean = String(name || '').trim();
+    if (!clean) return t.isZh ? '模型配额' : 'Model Quota';
+    if (!t.isZh) return clean;
+    if (/^gemini models$/i.test(clean)) return 'Gemini 模型';
+    if (/^claude and gpt models$/i.test(clean)) return 'Claude 与 GPT 模型';
+    return clean;
+  }
+
+  function localizeBucketLabel(bucket, t) {
+    const winKey = String(bucket?.window || '').toLowerCase();
+    if (winKey === 'weekly' || /weekly/i.test(bucket?.bucketId || '')) return t.weeklyLimit;
+    if (winKey === '5h' || /5h|five\s*hour/i.test(bucket?.bucketId || bucket?.displayName || '')) return t.fiveHourLimit;
+    return String(bucket?.displayName || '').trim() || t.quotaLimit;
+  }
+
+  function formatResetCountdown(resetTimeMs, t) {
+    if (!resetTimeMs || !Number.isFinite(resetTimeMs)) return '';
+    const diffMs = resetTimeMs - Date.now();
+    if (diffMs <= 60 * 1000) return t.resetsSoon;
+    const totalMin = Math.ceil(diffMs / 60000);
+    const days = Math.floor(totalMin / (60 * 24));
+    const hours = Math.floor((totalMin % (60 * 24)) / 60);
+    const mins = totalMin % 60;
+    if (t.isZh) {
+      if (days > 0) return hours > 0 ? `${days}天 ${hours}小时后重置` : `${days}天后重置`;
+      if (hours > 0) return mins > 0 ? `${hours}小时 ${mins}分钟后重置` : `${hours}小时后重置`;
+      return `${mins}分钟后重置`;
+    }
+    if (days > 0) return hours > 0 ? `Resets in ${days}d ${hours}h` : `Resets in ${days}d`;
+    if (hours > 0) return mins > 0 ? `Resets in ${hours}h ${mins}m` : `Resets in ${hours}h`;
+    return `Resets in ${mins}m`;
+  }
+
+  function resolveQuotaBrand(group) {
+    const text = `${group?.displayName || ''} ${group?.modelsSummary || ''}`;
+    if (/claude|anthropic/i.test(text)) return 'claude';
+    return 'default';
   }
 
   function createSvgCheck(doc) {
@@ -141,9 +228,20 @@
     let activePlannerEffort = '';
     let searchQuery = '';
     let focusedIndex = -1;
+    let activeTab = 'models';
+    let cachedQuota = null;
+    let isQuotaLoading = false;
+    let quotaReqSeq = 0;
 
     let rootEl = null;
     let popoverEl = null;
+    let tabModelsBtnEl = null;
+    let tabUsageBtnEl = null;
+    let modelsPaneEl = null;
+    let usagePaneEl = null;
+    let usageTierWrapEl = null;
+    let usageRefreshBtnEl = null;
+    let usageBodyEl = null;
     let searchWrapEl = null;
     let searchInputEl = null;
     let listEl = null;
@@ -159,6 +257,7 @@
     let isDraggingEffort = false;
     let renderedLevelsSig = '';
     const KNOB_INSET_PX = 14;
+    const QUOTA_CACHE_TTL_MS = 20000;
 
     function getVisibleGroups() {
       const q = searchQuery.trim().toLowerCase();
@@ -670,13 +769,245 @@
       updateSliderVisual(stopPct, activeIdx, levels.length, currentLv.label);
     }
 
+    function destroyQuantumSurface() {
+      if (quantumSurface) {
+        try {
+          quantumSurface.destroy();
+        } catch {}
+        quantumSurface = null;
+      }
+    }
+
+    function renderUsagePane() {
+      if (!usagePaneEl || !usageTierWrapEl || !usageBodyEl) return;
+      const t = resolveLocale(doc, win);
+      const data = cachedQuota;
+
+      if (usageRefreshBtnEl) {
+        usageRefreshBtnEl.setAttribute('data-loading', isQuotaLoading ? '1' : '0');
+        usageRefreshBtnEl.disabled = isQuotaLoading;
+      }
+
+      usageTierWrapEl.textContent = '';
+      const tier = data?.tier || bridge.extractTierSummary?.(liveCtx?.userStatus) || null;
+      if (tier?.tierName) {
+        const pill = doc.createElement('span');
+        pill.className = 'acp-usage-tier-pill';
+        pill.textContent = tier.tierName;
+        usageTierWrapEl.appendChild(pill);
+      }
+      if (tier && typeof tier.credits === 'number' && Number.isFinite(tier.credits)) {
+        const cred = doc.createElement('span');
+        cred.className = 'acp-usage-credits';
+        cred.textContent = `${t.creditsLabel}: ${tier.credits}`;
+        usageTierWrapEl.appendChild(cred);
+      }
+
+      usageBodyEl.textContent = '';
+
+      if (isQuotaLoading && (!data || !Array.isArray(data.groups) || data.groups.length === 0)) {
+        for (let i = 0; i < 2; i += 1) {
+          const sk = doc.createElement('div');
+          sk.className = 'acp-usage-skeleton';
+          usageBodyEl.appendChild(sk);
+        }
+        return;
+      }
+
+      const quotaGroups = Array.isArray(data?.groups) ? data.groups : [];
+      if (quotaGroups.length === 0) {
+        const empty = doc.createElement('div');
+        empty.className = 'acp-usage-empty';
+        const msg = doc.createElement('div');
+        msg.textContent = t.usageUnavailable;
+        empty.appendChild(msg);
+        const fallbackBtn = doc.createElement('button');
+        fallbackBtn.type = 'button';
+        fallbackBtn.className = 'acp-usage-fallback-btn';
+        fallbackBtn.textContent = t.openNativeMenu;
+        fallbackBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          openNativeMenuFallback();
+        });
+        empty.appendChild(fallbackBtn);
+        usageBodyEl.appendChild(empty);
+        return;
+      }
+
+      for (const group of quotaGroups) {
+        const brand = resolveQuotaBrand(group);
+        const card = doc.createElement('div');
+        card.className = 'acp-usage-card';
+        card.setAttribute('data-brand', brand);
+
+        const cardHead = doc.createElement('div');
+        cardHead.className = 'acp-usage-card-head';
+
+        const title = doc.createElement('div');
+        title.className = 'acp-usage-group-title';
+        title.textContent = localizeGroupName(group.displayName, t);
+        cardHead.appendChild(title);
+
+        if (group.modelsSummary) {
+          const modelsEl = doc.createElement('div');
+          modelsEl.className = 'acp-usage-group-models';
+          modelsEl.textContent = group.modelsSummary;
+          modelsEl.setAttribute('title', group.modelsSummary);
+          cardHead.appendChild(modelsEl);
+        }
+        card.appendChild(cardHead);
+
+        const bucketsWrap = doc.createElement('div');
+        bucketsWrap.className = 'acp-usage-buckets';
+
+        for (const bucket of group.buckets || []) {
+          const frac = typeof bucket.remainingFraction === 'number' ? bucket.remainingFraction : null;
+          const pctInt = frac !== null ? Math.round(frac * 100) : null;
+
+          const row = doc.createElement('div');
+          row.className = 'acp-usage-bucket';
+
+          const top = doc.createElement('div');
+          top.className = 'acp-usage-bucket-top';
+
+          const labelEl = doc.createElement('span');
+          labelEl.className = 'acp-usage-bucket-label';
+          labelEl.textContent = localizeBucketLabel(bucket, t);
+
+          const pctEl = doc.createElement('span');
+          pctEl.className = 'acp-usage-bucket-pct';
+          pctEl.setAttribute('data-brand', brand);
+          pctEl.textContent = pctInt !== null ? `${pctInt}%` : '—';
+
+          top.appendChild(labelEl);
+          top.appendChild(pctEl);
+          row.appendChild(top);
+
+          const track = doc.createElement('div');
+          track.className = 'acp-usage-bar-track';
+          const fill = doc.createElement('div');
+          fill.className = 'acp-usage-bar-fill';
+          fill.setAttribute('data-brand', brand);
+          fill.style.width = `${pctInt !== null ? Math.max(0, Math.min(100, pctInt)) : 0}%`;
+          track.appendChild(fill);
+          row.appendChild(track);
+
+          let metaText = '';
+          if (bucket.disabled) {
+            metaText = t.unavailable;
+          } else if (bucket.resetTimeMs) {
+            metaText = formatResetCountdown(bucket.resetTimeMs, t);
+          } else if (frac !== null && frac >= 0.999) {
+            metaText = t.fullQuota;
+          }
+          if (metaText) {
+            const metaEl = doc.createElement('div');
+            metaEl.className = 'acp-usage-bucket-meta';
+            metaEl.textContent = metaText;
+            row.appendChild(metaEl);
+          }
+
+          bucketsWrap.appendChild(row);
+        }
+
+        card.appendChild(bucketsWrap);
+        usageBodyEl.appendChild(card);
+      }
+    }
+
+    function loadUsageQuota(force) {
+      if (!liveCtx || typeof bridge.fetchHostQuotaSummary !== 'function') {
+        renderUsagePane();
+        return;
+      }
+
+      const now = Date.now();
+      const cacheFresh =
+        !force &&
+        cachedQuota &&
+        cachedQuota.source === 'rpc' &&
+        now - (cachedQuota.fetchedAt || 0) < QUOTA_CACHE_TTL_MS;
+      if (cacheFresh) {
+        renderUsagePane();
+        return;
+      }
+
+      if (!cachedQuota && typeof bridge.normalizeQuotaSummary === 'function') {
+        const instant = bridge.normalizeQuotaSummary(null, liveCtx);
+        if (instant && instant.groups && instant.groups.length > 0) {
+          cachedQuota = instant;
+        }
+      }
+
+      if (force && typeof liveCtx.refreshModels === 'function') {
+        try {
+          liveCtx.refreshModels();
+        } catch {}
+      }
+
+      isQuotaLoading = true;
+      quotaReqSeq += 1;
+      const mySeq = quotaReqSeq;
+      renderUsagePane();
+
+      Promise.resolve(bridge.fetchHostQuotaSummary(liveCtx))
+        .then((summary) => {
+          if (isDestroyed || mySeq !== quotaReqSeq) return;
+          isQuotaLoading = false;
+          if (summary && (summary.groups.length > 0 || !cachedQuota)) {
+            cachedQuota = summary;
+          }
+          if (isOpen && activeTab === 'usage') {
+            renderUsagePane();
+            positionPopover();
+          }
+        })
+        .catch(() => {
+          if (isDestroyed || mySeq !== quotaReqSeq) return;
+          isQuotaLoading = false;
+          if (isOpen && activeTab === 'usage') {
+            renderUsagePane();
+            positionPopover();
+          }
+        });
+    }
+
+    function setActiveTab(nextTab) {
+      const normalized = nextTab === 'usage' ? 'usage' : 'models';
+      activeTab = normalized;
+
+      if (tabModelsBtnEl) {
+        tabModelsBtnEl.setAttribute('data-active', activeTab === 'models' ? '1' : '0');
+        tabModelsBtnEl.setAttribute('aria-selected', activeTab === 'models' ? 'true' : 'false');
+      }
+      if (tabUsageBtnEl) {
+        tabUsageBtnEl.setAttribute('data-active', activeTab === 'usage' ? '1' : '0');
+        tabUsageBtnEl.setAttribute('aria-selected', activeTab === 'usage' ? 'true' : 'false');
+      }
+
+      if (modelsPaneEl) modelsPaneEl.style.display = activeTab === 'models' ? '' : 'none';
+      if (usagePaneEl) usagePaneEl.style.display = activeTab === 'usage' ? '' : 'none';
+
+      if (activeTab === 'usage') {
+        destroyQuantumSurface();
+        renderUsagePane();
+        loadUsageQuota(false);
+      } else {
+        renderedLevelsSig = '';
+        renderDynamicSections();
+      }
+      positionPopover();
+    }
+
     function renderDynamicSections() {
       if (searchWrapEl) {
         searchWrapEl.style.display = groups.length >= 7 ? '' : 'none';
       }
       renderModelList();
       renderOrchestratorSection();
-      renderEffortSection();
+      if (activeTab === 'models') {
+        renderEffortSection();
+      }
     }
 
     function positionPopover() {
@@ -687,9 +1018,10 @@
       const vh = win.innerHeight || doc.documentElement?.clientHeight || 800;
 
       const anchorRect = anchorBtn.getBoundingClientRect();
+      // Use offsetWidth/offsetHeight (untransformed layout size) so open scale(0.975) never causes an 11px jump later
       const popRect = popoverEl.getBoundingClientRect();
-      const popW = popRect.width || 292;
-      const popH = popRect.height || 340;
+      const popW = popoverEl.offsetWidth || popRect.width || 292;
+      const popH = popoverEl.offsetHeight || popRect.height || 418;
 
       let left = anchorRect.left;
       if (left + popW > vw - margin) left = vw - popW - margin;
@@ -744,6 +1076,49 @@
       popoverEl.setAttribute('role', 'dialog');
       popoverEl.setAttribute('aria-label', t.selectModel);
 
+      // Top segmented tab bar: Models / Usage
+      const tabsHeader = doc.createElement('div');
+      tabsHeader.className = 'acp-tabs-header';
+      const tabsBar = doc.createElement('div');
+      tabsBar.className = 'acp-tabs';
+      tabsBar.setAttribute('role', 'tablist');
+
+      tabModelsBtnEl = doc.createElement('button');
+      tabModelsBtnEl.type = 'button';
+      tabModelsBtnEl.className = 'acp-tab';
+      tabModelsBtnEl.setAttribute('role', 'tab');
+      tabModelsBtnEl.setAttribute('data-tab', 'models');
+      tabModelsBtnEl.setAttribute('data-active', activeTab === 'models' ? '1' : '0');
+      tabModelsBtnEl.setAttribute('aria-selected', activeTab === 'models' ? 'true' : 'false');
+      tabModelsBtnEl.textContent = t.tabModels;
+      tabModelsBtnEl.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (activeTab !== 'models') setActiveTab('models');
+      });
+
+      tabUsageBtnEl = doc.createElement('button');
+      tabUsageBtnEl.type = 'button';
+      tabUsageBtnEl.className = 'acp-tab';
+      tabUsageBtnEl.setAttribute('role', 'tab');
+      tabUsageBtnEl.setAttribute('data-tab', 'usage');
+      tabUsageBtnEl.setAttribute('data-active', activeTab === 'usage' ? '1' : '0');
+      tabUsageBtnEl.setAttribute('aria-selected', activeTab === 'usage' ? 'true' : 'false');
+      tabUsageBtnEl.textContent = t.tabUsage;
+      tabUsageBtnEl.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (activeTab !== 'usage') setActiveTab('usage');
+      });
+
+      tabsBar.appendChild(tabModelsBtnEl);
+      tabsBar.appendChild(tabUsageBtnEl);
+      tabsHeader.appendChild(tabsBar);
+      popoverEl.appendChild(tabsHeader);
+
+      // Models pane
+      modelsPaneEl = doc.createElement('div');
+      modelsPaneEl.className = 'acp-models-pane';
+      modelsPaneEl.style.display = activeTab === 'models' ? '' : 'none';
+
       searchWrapEl = doc.createElement('div');
       searchWrapEl.className = 'acp-search-wrap';
       searchInputEl = doc.createElement('input');
@@ -759,17 +1134,24 @@
         positionPopover();
       });
       searchWrapEl.appendChild(searchInputEl);
-      popoverEl.appendChild(searchWrapEl);
+      modelsPaneEl.appendChild(searchWrapEl);
 
       listEl = doc.createElement('div');
       listEl.className = 'acp-list';
       listEl.setAttribute('role', 'listbox');
-      popoverEl.appendChild(listEl);
+      listEl.addEventListener('mouseleave', () => {
+        focusedIndex = -1;
+        const rows = listEl?.querySelectorAll?.('.acp-row') || [];
+        for (let i = 0; i < rows.length; i += 1) {
+          rows[i].setAttribute('data-focused', '0');
+        }
+      });
+      modelsPaneEl.appendChild(listEl);
 
       orchSectionEl = doc.createElement('div');
       orchSectionEl.className = 'acp-orch-section';
       orchSectionEl.style.display = 'none';
-      popoverEl.appendChild(orchSectionEl);
+      modelsPaneEl.appendChild(orchSectionEl);
 
       effortSectionEl = doc.createElement('div');
       effortSectionEl.className = 'acp-effort-section';
@@ -794,7 +1176,38 @@
       quantumTrackEl.appendChild(quantumCanvasEl);
       quantumTrackEl.appendChild(quantumOverlayEl);
       effortSectionEl.appendChild(quantumTrackEl);
-      popoverEl.appendChild(effortSectionEl);
+      modelsPaneEl.appendChild(effortSectionEl);
+      popoverEl.appendChild(modelsPaneEl);
+
+      // Usage pane
+      usagePaneEl = doc.createElement('div');
+      usagePaneEl.className = 'acp-usage-pane';
+      usagePaneEl.style.display = activeTab === 'usage' ? '' : 'none';
+
+      const usageHead = doc.createElement('div');
+      usageHead.className = 'acp-usage-head';
+      usageTierWrapEl = doc.createElement('div');
+      usageTierWrapEl.className = 'acp-usage-tier-wrap';
+
+      usageRefreshBtnEl = doc.createElement('button');
+      usageRefreshBtnEl.type = 'button';
+      usageRefreshBtnEl.className = 'acp-usage-refresh';
+      usageRefreshBtnEl.setAttribute('aria-label', t.refreshUsage);
+      usageRefreshBtnEl.setAttribute('title', t.refreshUsage);
+      usageRefreshBtnEl.appendChild(createSvgRefresh(doc));
+      usageRefreshBtnEl.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        loadUsageQuota(true);
+      });
+
+      usageHead.appendChild(usageTierWrapEl);
+      usageHead.appendChild(usageRefreshBtnEl);
+      usagePaneEl.appendChild(usageHead);
+
+      usageBodyEl = doc.createElement('div');
+      usageBodyEl.className = 'acp-usage-body';
+      usagePaneEl.appendChild(usageBodyEl);
+      popoverEl.appendChild(usagePaneEl);
 
       rootEl.appendChild(popoverEl);
       (doc.body || doc.documentElement).appendChild(rootEl);
@@ -806,13 +1219,14 @@
 
       anchorBtn = trigger;
       searchQuery = '';
+      activeTab = 'models';
       syncStateFromHost(trigger);
       bridge.dismissNativeMenu(liveCtx, doc);
 
       buildDom();
-      const visible = getVisibleGroups();
-      focusedIndex = Math.max(0, visible.findIndex((g) => g.baseName === activeBaseName));
+      focusedIndex = -1;
       renderDynamicSections();
+      listEl?.querySelector?.('[data-selected="1"]')?.scrollIntoView?.({ block: 'nearest' });
 
       isOpen = true;
       positionPopover();
@@ -834,17 +1248,21 @@
       isOpen = false;
       isDraggingEffort = false;
       renderedLevelsSig = '';
-      if (quantumSurface) {
-        try {
-          quantumSurface.destroy();
-        } catch {}
-        quantumSurface = null;
-      }
+      quotaReqSeq += 1;
+      isQuotaLoading = false;
+      destroyQuantumSurface();
       if (rootEl && rootEl.parentNode) {
         rootEl.parentNode.removeChild(rootEl);
       }
       rootEl = null;
       popoverEl = null;
+      tabModelsBtnEl = null;
+      tabUsageBtnEl = null;
+      modelsPaneEl = null;
+      usagePaneEl = null;
+      usageTierWrapEl = null;
+      usageRefreshBtnEl = null;
+      usageBodyEl = null;
       searchWrapEl = null;
       searchInputEl = null;
       listEl = null;
@@ -924,12 +1342,25 @@
         return;
       }
 
+      if (ev.key === 'Tab') {
+        stopEvent(ev);
+        setActiveTab(activeTab === 'models' ? 'usage' : 'models');
+        return;
+      }
+
+      if (activeTab !== 'models') return;
+
       const visible = getVisibleGroups();
       if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
         if (visible.length === 0) return;
         stopEvent(ev);
         const delta = ev.key === 'ArrowDown' ? 1 : -1;
-        focusedIndex = (focusedIndex + delta + visible.length) % visible.length;
+        if (focusedIndex < 0) {
+          const selIdx = visible.findIndex((g) => g.baseName === activeBaseName);
+          focusedIndex = selIdx >= 0 ? (selIdx + delta + visible.length) % visible.length : delta > 0 ? 0 : visible.length - 1;
+        } else {
+          focusedIndex = (focusedIndex + delta + visible.length) % visible.length;
+        }
         renderModelList();
         const focusedRow = listEl?.querySelector?.('[data-focused="1"]');
         focusedRow?.scrollIntoView?.({ block: 'nearest' });
@@ -978,15 +1409,18 @@
     const controller = {
       open,
       close,
+      setActiveTab,
       isOpen: () => isOpen,
       getState: () => ({
         isOpen,
+        activeTab,
         activeBaseName,
         activeEffort,
         activePlannerBase,
         activePlannerEffort,
         groupCount: groups.length,
         plannerCount: plannerGroups.length,
+        usageGroupCount: Array.isArray(cachedQuota?.groups) ? cachedQuota.groups.length : 0,
         quantumRenderer: quantumSurface?.rendererKind || null,
       }),
       destroy: () => {

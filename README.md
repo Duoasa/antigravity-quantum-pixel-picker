@@ -17,8 +17,10 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563eb?style=flat-square" alt="License: MIT" /></a>
 </p>
 
-<p>
-  <img src="assets/screenshots/hero-dark.png" width="380" alt="Antigravity Quantum Pixel Model Picker 界面预览" />
+<p align="center">
+  <img src="assets/screenshots/hero-dark.png" width="320" alt="Antigravity Quantum Pixel Model Picker 模型选择页预览" />
+  &nbsp;&nbsp;
+  <img src="assets/screenshots/usage-dark.png" width="320" alt="Antigravity Quantum Pixel Model Picker 顶部 Tab 用量页预览" />
 </p>
 
 </div>
@@ -32,9 +34,10 @@
 
 ## 亮点
 
-- **与 Antigravity 原生界面完全统一**：直接继承宿主 `--popover`、`--card`、`--border`、`--foreground`、`--primary` 等实时 CSS 变量，圆角、间距、深浅主题与宿主原生浮层浑然一体，一次完整展开所有模型，无多余冗余元素。
-- **QuotaView 同款 WebGL2 量子像素思考滑块**：移植自 [QuotaView](https://github.com/Duoasa/QuotaView) 的 `2.35px` 量子星尘晶格与 4-octave FBM 云雾着色器，四个档位各自具备独立的物理流速、粒子形态与色彩语言。
-- **丝滑拖动 + 强磁吸点击手感**：圆角正方形滑块（`22×22px`）拖动时 1:1 零延迟跟手，点击轨道或按方向键切档时触发带微过冲的强磁吸弹性吸附；已达档位的刻度点自动隐去，低/中/高档量子拖尾严格保持一致的超前长度。
+- **与 Antigravity 原生界面完全统一**：直接继承宿主 `--popover`、`--card`、`--border`、`--foreground`、`--primary` 等实时 CSS 变量，圆角、间距、深浅主题与宿主原生浮层浑然一体，固定等高浮层在「模型 / 用量」间无缝切换零跳动。
+- **顶部 Tab 原生用量面板**：内建 **模型 / 用量** 顶部分段切换（支持 `Tab` 键快切），直接读取宿主原生 `retrieveUserQuotaSummary` 额度分组（每周额度与 5 小时额度剩余百分比、重置倒计时、套餐与积分），`0.5px` 细线排版，默认纯白进度条、Claude 分组自动匹配品牌陶土色（`#d97757`），切至用量页自动销毁 WebGL 上下文零 GPU 占用。
+- **QuotaView 同款 WebGL2 量子像素思考滑块**：移植自 [QuotaView](https://github.com/Duoasa/QuotaView) 的 `2.35px` 量子星尘晶格与 4-octave FBM 云雾着色器，按可见光能量顺序递增呈现 **白 → 青 → 蓝 → 紫** 四档独立物理流速、粒子形态与色彩语言。
+- **丝滑拖动 + 干脆磁吸点击手感**：圆角正方形滑块（`22×22px`）拖动时 1:1 零延迟跟手，点击轨道或按方向键切档时触发克制紧致的磁吸落位；已达档位的刻度点自动隐去，低/中/高档量子拖尾严格保持一致的超前长度。
 - **零硬编码、零改包、零依赖**：基于 Node 22+ 原生能力（无任何第三方 npm 包），通过 CDP 注入与 React Fiber 实时读写宿主模型列表与推理档位，不修改 `app.asar` 与本地数据库，按模型自动记忆上次使用的思考档位。
 - **Orchestrator 双核与原生兜底**：选中 `Orchestrator` 时浮层内直接切换主规划核并调节其思考档位；日常按住 `Option/Alt`（或 `Shift`）点击模型按钮即可随时透传打开 Antigravity 原生菜单。
 
@@ -42,16 +45,17 @@
 
 ## 界面预览
 
-### 1. 整体外观：与 Antigravity 原生风格一致
+### 1. 整体外观：顶部 Tab 等高切换（模型 / 用量）
 
-直接接管左下角模型触发按钮，在单一浮层中完整展示所有可用模型，上方选模型、下方一拨切换思考档位，无需钻进二级子菜单。
+直接接管左下角模型触发按钮，浮层固定等高（`418px`），顶部原生分段 Tab 在 **模型列表** 与 **用量配额** 间无缝切换零位移：
+- **Models 页**：上方筛选与滚动模型列表、底部固定量子像素思考滑块，无需钻进二级子菜单。
+- **Usage 页**：无卡片 `0.5px` 细线分割排版，展示宿主原生分组额度（每周 / 5 小时剩余百分比与重置倒计时），默认纯白进度条、Claude 分组自动采用品牌陶土橙（`#d97757`）。
 
-<!-- TODO: 补充深浅主题整体截图
 <p align="center">
-  <img src="assets/screenshots/overview-dark.webp" width="48%" alt="深色主题完整模型列表" />
-  <img src="assets/screenshots/overview-light.webp" width="48%" alt="浅色主题完整模型列表" />
+  <img src="assets/screenshots/hero-dark.png" width="44%" alt="Models 标签页：滚动模型列表与底部量子像素思考滑块" />
+  &nbsp;&nbsp;
+  <img src="assets/screenshots/usage-dark.png" width="44%" alt="Usage 标签页：0.5px 细线排版与分组额度进度条" />
 </p>
--->
 
 ### 2. 四档量子像素思考滑块
 
@@ -60,9 +64,9 @@
 | 思考档位 | 视觉形态与配色 | 动力学参数 | 说明 |
 | :--- | :--- | :--- | :--- |
 | **Low** | 纯白 / 银白 + 压缩上下文云雾 | 漂移 `-0.85 px/s` · 速率 `1.0` | QuotaView `compactingContext` 同款 FBM 漂移云雾与局部聚合量子微粒 |
-| **Medium** | 量子青碧 (`#2dd4bf` / `#0d9488`) | 漂移 `-11.5 px/s` · 速率 `1.18` | 均衡相干量子场，温和传输脉冲 |
-| **High** | 暖金星辉 (`#fbbf24` / `#d97706`) | 漂移 `-34.0 px/s` · 速率 `1.95` | 高速线性传输流，无蛇形摆动 |
-| **Extra / Ultra / Max** | 紫光谱色带（靛蓝 → 电蓝紫 → 量子紫 → 兰花紫 → 玫紫） | 漂移 `-40~-48 px/s` · 速率 `2.25~2.55` | 双前沿线性量子脉冲 + 强化高阶星闪（Star-Flash） |
+| **Medium** | 量子青碧 (`#2dd4bf` / `#0d9488`) | 漂移 `-11.5 px/s` · 速率 `1.18` | 均衡相干量子场，温和传输脉冲（~485nm） |
+| **High** | 电光钴蓝 (`#60a5fa` / `#2563eb`) | 漂移 `-34.0 px/s` · 速率 `1.95` | 高速线性传输流，无蛇形摆动（~455nm） |
+| **Extra / Ultra / Max** | 紫光谱色带（靛蓝 → 电蓝紫 → 量子紫 → 兰花紫 → 玫紫） | 漂移 `-40~-48 px/s` · 速率 `2.25~2.55` | 双前沿线性量子脉冲 + 强化高阶星闪（~400nm） |
 
 <p align="center">
   <img src="assets/screenshots/tiers-showcase.png" width="100%" alt="Low / Medium / High / Extra High 四档量子像素思考滑块实机截图" />
@@ -180,8 +184,9 @@ npm run status
 | **左键点击模型按钮** | 打开 / 关闭量子像素模型选择器 |
 | **`Option/Alt` + 点击模型按钮**（或 `Shift` + 点击） | 绕过拦截，直接呼出 Antigravity 原生菜单（查看用量等） |
 | **`↑` / `↓`** | 切换模型 |
-| **`←` / `→`** | 切换思考档位（带磁吸回弹） |
-| **点击轨道 / 拖拽滑块** | 点击强磁吸切档；拖拽超过 `3px` 丝滑 1:1 跟手，松手吸附 |
+| **`←` / `→`** | 切换思考档位（紧致磁吸落位） |
+| **`Tab`** | 在「模型」与「用量」顶部标签页之间切换 |
+| **点击轨道 / 拖拽滑块** | 点击紧致磁吸切档；拖拽超过 `3px` 丝滑 1:1 跟手，松手吸附 |
 | **`Enter` / `Esc`** | 确认选中 / 关闭浮层 |
 
 ### 常见问题与 `Antigravity v2.33.0+` 兼容说明 (FAQ)
