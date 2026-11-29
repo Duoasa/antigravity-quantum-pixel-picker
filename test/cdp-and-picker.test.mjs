@@ -408,16 +408,20 @@ test('top tab switcher toggles between Models and Usage views and renders quota 
     { label: 'Gemini 4 Neon (Low)', value: 'neon-low' },
     { label: 'Gemini 4 Neon (High)', value: 'neon-high' },
   ];
+  let quotaCalls = 0;
+  let refreshCalls = 0;
   const mockCtx = {
     modelOptions: options,
     selectedModel: options[1],
     unwrappedSetSelectedModel(option) { this.selectedModel = option; },
+    refreshModels() { refreshCalls += 1; },
     effortIndex: new Map(),
     orchestratorPlanners: [],
     userStatus: {
       userTier: { name: 'Google AI Pro', availableCredits: [{ creditAmount: '0' }] },
     },
     async retrieveUserQuotaSummary() {
+      quotaCalls += 1;
       return {
         response: {
           groups: [
@@ -454,6 +458,8 @@ test('top tab switcher toggles between Models and Usage views and renders quota 
   });
   ctrl.open(trigger);
   assert.equal(ctrl.getState().activeTab, 'models');
+  assert.equal(quotaCalls, 0);
+  assert.equal(doc.body.querySelectorAll('.acp-usage-refresh').length, 0);
 
   const tabs = doc.body.querySelectorAll('.acp-tab');
   assert.equal(tabs.length, 2);
@@ -463,13 +469,15 @@ test('top tab switcher toggles between Models and Usage views and renders quota 
   // Allow async retrieveUserQuotaSummary promise to flush
   await new Promise((r) => setTimeout(r, 10));
 
+  assert.equal(quotaCalls, 1);
+  assert.equal(refreshCalls, 0);
   assert.equal(ctrl.getState().usageGroupCount, 1);
   const cards = doc.body.querySelectorAll('.acp-usage-card');
   assert.equal(cards.length, 1);
   const pcts = doc.body.querySelectorAll('.acp-usage-bucket-pct').map((el) => el.textContent);
   assert.deepEqual(pcts, ['76%', '91%']);
 
-  // Tab key switches back to Models
+  // Tab key switches back to Models, and returning to Usage reuses the 5-min cache silently
   doc.dispatch('keydown', {
     key: 'Tab',
     preventDefault() {},
@@ -477,6 +485,12 @@ test('top tab switcher toggles between Models and Usage views and renders quota 
     stopImmediatePropagation() {},
   });
   assert.equal(ctrl.getState().activeTab, 'models');
+
+  tabs[1].dispatch('click', { stopPropagation() {} }, false);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(ctrl.getState().activeTab, 'usage');
+  assert.equal(quotaCalls, 1);
+  assert.equal(refreshCalls, 0);
 
   ctrl.destroy();
 });

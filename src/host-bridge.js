@@ -345,7 +345,18 @@
 
     const pickFn = (obj, name) => (typeof obj?.[name] === 'function' ? obj[name].bind(obj) : null);
     const userStatus = selectorCtx?.userStatus || outerPopoverProps?.userStatus || innerPopoverProps?.userStatus || null;
-    const refreshModels = pickFn(selectorCtx, 'refreshModels') || pickFn(outerPopoverProps, 'refreshModels');
+    const cachedQuotaSummary =
+      selectorCtx?.quotaSummary ||
+      selectorCtx?.userQuotaSummary ||
+      outerPopoverProps?.quotaSummary ||
+      outerPopoverProps?.userQuotaSummary ||
+      innerPopoverProps?.quotaSummary ||
+      innerPopoverProps?.userQuotaSummary ||
+      globalModelCtx?.quotaSummary ||
+      globalModelCtx?.userQuotaSummary ||
+      rpcCtx?.quotaSummary ||
+      rpcCtx?.userQuotaSummary ||
+      null;
     const retrieveUserQuotaSummary = rpcCtx
       ? (req) => rpcCtx.retrieveUserQuotaSummary(req || {})
       : null;
@@ -355,7 +366,7 @@
       modelOptions: Array.isArray(modelOptions) ? modelOptions : [],
       selectedModel,
       userStatus,
-      refreshModels,
+      cachedQuotaSummary,
       retrieveUserQuotaSummary,
       orchestratorPlanners: Array.isArray(selectorCtx?.orchestratorPlanners) ? selectorCtx.orchestratorPlanners : [],
       orchestratorPlannerIndex:
@@ -786,6 +797,12 @@
 
   async function fetchHostQuotaSummary(ctx) {
     if (!ctx) return normalizeQuotaSummary(null, null);
+    if (ctx.cachedQuotaSummary && typeof ctx.cachedQuotaSummary === 'object') {
+      const cached = normalizeQuotaSummary(ctx.cachedQuotaSummary, ctx);
+      if (cached.groups.length > 0) {
+        return { ...cached, source: 'cache' };
+      }
+    }
     if (typeof ctx.retrieveUserQuotaSummary === 'function') {
       try {
         const res = await ctx.retrieveUserQuotaSummary({});

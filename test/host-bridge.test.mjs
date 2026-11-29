@@ -223,4 +223,28 @@ test('normalizeQuotaSummary parses RPC quota groups and falls back to model quot
   assert.equal(fallbackSummary.groups.length, 2);
   assert.equal(fallbackSummary.groups[0].buckets[0].remainingFraction, 0.92);
   assert.equal(fallbackSummary.groups[1].buckets[0].remainingFraction, 1);
+
+  // Silent host cache avoids triggering retrieveUserQuotaSummary
+  let rpcCalls = 0;
+  const cachedSummary = await bridge.fetchHostQuotaSummary({
+    userStatus: mockCtx.userStatus,
+    modelOptions: mockCtx.modelOptions,
+    cachedQuotaSummary: {
+      response: {
+        groups: [
+          {
+            displayName: 'Gemini Models',
+            buckets: [{ bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.65 }],
+          },
+        ],
+      },
+    },
+    async retrieveUserQuotaSummary() {
+      rpcCalls += 1;
+      return { response: { groups: [] } };
+    },
+  });
+  assert.equal(cachedSummary.source, 'cache');
+  assert.equal(rpcCalls, 0);
+  assert.equal(cachedSummary.groups[0].buckets[0].remainingFraction, 0.65);
 });

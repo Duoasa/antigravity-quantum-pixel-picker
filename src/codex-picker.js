@@ -64,7 +64,6 @@
         noContext: '未读取到宿主模型上下文',
         tabModels: '模型',
         tabUsage: '用量',
-        refreshUsage: '刷新用量',
         usageUnavailable: '暂无可用用量数据',
         openNativeMenu: '打开原生菜单查看',
         weeklyLimit: '每周额度',
@@ -90,7 +89,6 @@
       noContext: 'Model context unavailable',
       tabModels: 'Models',
       tabUsage: 'Usage',
-      refreshUsage: 'Refresh usage',
       usageUnavailable: 'Usage data unavailable',
       openNativeMenu: 'Open native menu',
       weeklyLimit: 'Weekly Limit',
@@ -101,27 +99,6 @@
       creditsLabel: 'Credits',
       resetsSoon: 'Resets soon',
     };
-  }
-
-  function createSvgRefresh(doc) {
-    const svg = doc.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 16 16');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('aria-hidden', 'true');
-    const p1 = doc.createElementNS(SVG_NS, 'path');
-    p1.setAttribute('d', 'M13.25 8a5.25 5.25 0 1 1-1.35-3.52');
-    p1.setAttribute('stroke', 'currentColor');
-    p1.setAttribute('stroke-width', '1.5');
-    p1.setAttribute('stroke-linecap', 'round');
-    const p2 = doc.createElementNS(SVG_NS, 'path');
-    p2.setAttribute('d', 'M13.25 2.75v2.75H10.5');
-    p2.setAttribute('stroke', 'currentColor');
-    p2.setAttribute('stroke-width', '1.5');
-    p2.setAttribute('stroke-linecap', 'round');
-    p2.setAttribute('stroke-linejoin', 'round');
-    svg.appendChild(p1);
-    svg.appendChild(p2);
-    return svg;
   }
 
   function localizeGroupName(name, t) {
@@ -244,8 +221,8 @@
     let tabUsageBtnEl = null;
     let modelsPaneEl = null;
     let usagePaneEl = null;
+    let usageHeadEl = null;
     let usageTierWrapEl = null;
-    let usageRefreshBtnEl = null;
     let usageBodyEl = null;
     let searchWrapEl = null;
     let searchInputEl = null;
@@ -262,7 +239,7 @@
     let isDraggingEffort = false;
     let renderedLevelsSig = '';
     const KNOB_INSET_PX = 14;
-    const QUOTA_CACHE_TTL_MS = 20000;
+    const QUOTA_CACHE_TTL_MS = 5 * 60 * 1000;
 
     function getVisibleGroups() {
       const q = searchQuery.trim().toLowerCase();
@@ -814,24 +791,25 @@
       const t = resolveLocale(doc, win);
       const data = cachedQuota;
 
-      if (usageRefreshBtnEl) {
-        usageRefreshBtnEl.setAttribute('data-loading', isQuotaLoading ? '1' : '0');
-        usageRefreshBtnEl.disabled = isQuotaLoading;
-      }
-
       usageTierWrapEl.textContent = '';
       const tier = data?.tier || bridge.extractTierSummary?.(liveCtx?.userStatus) || null;
+      let hasTierInfo = false;
       if (tier?.tierName) {
         const pill = doc.createElement('span');
         pill.className = 'acp-usage-tier-pill';
         pill.textContent = tier.tierName;
         usageTierWrapEl.appendChild(pill);
+        hasTierInfo = true;
       }
       if (tier && typeof tier.credits === 'number' && Number.isFinite(tier.credits)) {
         const cred = doc.createElement('span');
         cred.className = 'acp-usage-credits';
         cred.textContent = `${t.creditsLabel}: ${tier.credits}`;
         usageTierWrapEl.appendChild(cred);
+        hasTierInfo = true;
+      }
+      if (usageHeadEl) {
+        usageHeadEl.style.display = hasTierInfo ? '' : 'none';
       }
 
       usageBodyEl.textContent = '';
@@ -946,7 +924,7 @@
       }
     }
 
-    function loadUsageQuota(force) {
+    function loadUsageQuota() {
       if (!liveCtx || typeof bridge.fetchHostQuotaSummary !== 'function') {
         renderUsagePane();
         return;
@@ -954,13 +932,21 @@
 
       const now = Date.now();
       const cacheFresh =
-        !force &&
         cachedQuota &&
-        cachedQuota.source === 'rpc' &&
+        (cachedQuota.source === 'rpc' || cachedQuota.source === 'cache') &&
         now - (cachedQuota.fetchedAt || 0) < QUOTA_CACHE_TTL_MS;
-      if (cacheFresh) {
+      if (cacheFresh || isQuotaLoading) {
         renderUsagePane();
         return;
+      }
+
+      if (liveCtx.cachedQuotaSummary && typeof bridge.normalizeQuotaSummary === 'function') {
+        const hostCached = bridge.normalizeQuotaSummary(liveCtx.cachedQuotaSummary, liveCtx);
+        if (hostCached && hostCached.groups && hostCached.groups.length > 0) {
+          cachedQuota = { ...hostCached, source: 'cache' };
+          renderUsagePane();
+          return;
+        }
       }
 
       if (!cachedQuota && typeof bridge.normalizeQuotaSummary === 'function') {
@@ -968,12 +954,6 @@
         if (instant && instant.groups && instant.groups.length > 0) {
           cachedQuota = instant;
         }
-      }
-
-      if (force && typeof liveCtx.refreshModels === 'function') {
-        try {
-          liveCtx.refreshModels();
-        } catch {}
       }
 
       isQuotaLoading = true;
@@ -1022,7 +1002,7 @@
       if (activeTab === 'usage') {
         destroyQuantumSurface();
         renderUsagePane();
-        loadUsageQuota(false);
+        loadUsageQuota();
       } else {
         renderedLevelsSig = '';
         renderDynamicSections();
@@ -1219,25 +1199,13 @@
       usagePaneEl.className = 'acp-usage-pane';
       usagePaneEl.style.display = activeTab === 'usage' ? '' : 'none';
 
-      const usageHead = doc.createElement('div');
-      usageHead.className = 'acp-usage-head';
+      usageHeadEl = doc.createElement('div');
+      usageHeadEl.className = 'acp-usage-head';
       usageTierWrapEl = doc.createElement('div');
       usageTierWrapEl.className = 'acp-usage-tier-wrap';
 
-      usageRefreshBtnEl = doc.createElement('button');
-      usageRefreshBtnEl.type = 'button';
-      usageRefreshBtnEl.className = 'acp-usage-refresh';
-      usageRefreshBtnEl.setAttribute('aria-label', t.refreshUsage);
-      usageRefreshBtnEl.setAttribute('title', t.refreshUsage);
-      usageRefreshBtnEl.appendChild(createSvgRefresh(doc));
-      usageRefreshBtnEl.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        loadUsageQuota(true);
-      });
-
-      usageHead.appendChild(usageTierWrapEl);
-      usageHead.appendChild(usageRefreshBtnEl);
-      usagePaneEl.appendChild(usageHead);
+      usageHeadEl.appendChild(usageTierWrapEl);
+      usagePaneEl.appendChild(usageHeadEl);
 
       usageBodyEl = doc.createElement('div');
       usageBodyEl.className = 'acp-usage-body';
@@ -1303,8 +1271,8 @@
       tabUsageBtnEl = null;
       modelsPaneEl = null;
       usagePaneEl = null;
+      usageHeadEl = null;
       usageTierWrapEl = null;
-      usageRefreshBtnEl = null;
       usageBodyEl = null;
       searchWrapEl = null;
       searchInputEl = null;
