@@ -1,7 +1,7 @@
 {
   "name": "antigravity-quantum-pixel-picker",
   "version": "0.1.0",
-  "description": "Native-aligned custom model selector for Antigravity featuring a QuotaView-inspired WebGL2 quantum pixel thinking-level slider.",
+  "description": "A UI enhancement plugin for Google Antigravity's model selector, featuring a WebGL2 quantum pixel thinking-level slider and built-in usage view.",
   "license": "MIT",
   "author": "Duoasa",
   "repository": {
@@ -15,10 +15,9 @@
   "keywords": [
     "antigravity",
     "model-selector",
+    "ui-plugin",
     "quantum-noise",
-    "webgl2",
-    "codex",
-    "quotaview"
+    "webgl2"
   ],
   "scripts": {
     "inject": "node tools/inject.mjs",

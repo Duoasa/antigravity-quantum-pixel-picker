@@ -4,7 +4,7 @@
 
 # Antigravity Quantum Pixel Model Picker
 
-**Native-aligned custom model & thinking-level selector for Google Antigravity, powered by a QuotaView-style WebGL2 quantum pixel shader**
+**A UI enhancement plugin for Google Antigravity's model selector — single-popover model list, WebGL2 thinking-level slider, and built-in usage view**
 
 Native UI Parity · Top Models / Usage Tabs · WebGL2 Quantum Pixel Slider · Silky Drag & Crisp Magnetic Snap · Zero-ASAR Sidecar Plugin
 
@@ -25,10 +25,10 @@ Native UI Parity · Top Models / Usage Tabs · WebGL2 Quantum Pixel Slider · Si
 
 </div>
 
-> **Non-Affiliation Disclaimer**
+> [!NOTE]
+> **Unofficial UI Plugin & Usage Notice**
 >
-> **Antigravity Quantum Pixel Model Picker is an independent open-source project and is not affiliated with or endorsed by Google LLC.**
-> References to "Antigravity" and "Google" are solely for compatibility identification.
+> This is an independent community UI customization plugin and is not affiliated with or endorsed by Google LLC. It injects local frontend CSS/JS via loopback CDP (`127.0.0.1`) to restyle the model selector—without modifying `app.asar`, touching OAuth credentials, or sending model requests. Because runtime UI injection is not an officially supported Antigravity extension path, it may stop working after client updates and sits in a grey area under Google's Terms of Service; please use at your own discretion, and run `npm run remove` / `npm run uninstall:plugin` anytime to restore the native UI.
 
 ---
 

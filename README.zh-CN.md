@@ -4,9 +4,9 @@
 
 # Antigravity Quantum Pixel Model Picker · 反重力量子像素模型选择器
 
-**为 Google Antigravity 打造的原生风格量子像素模型与思考档位选择器**
+**Google Antigravity 模型选择器 UI 美化插件 — 单浮层模型切换、WebGL2 量子像素思考滑块与内置用量面板**
 
-原生 UI 零违和 · 顶部模型 / 用量切换 · QuotaView 同款 WebGL2 量子噪点 · 丝滑拖动与干脆磁吸 · 零改包常驻插件
+原生 UI 零违和 · 顶部模型 / 用量切换 · WebGL2 量子像素滑块 · 丝滑拖动与干脆磁吸 · 零改包常驻插件
 
 [**English**](./README.md) · [**简体中文**](./README.zh-CN.md) · [**快速安装指南**](#快速安装指南-quick-start) · [**界面预览**](#界面预览) · [**快捷键与操作**](#快捷键与操作) · [**问题反馈 (Issues)**](https://github.com/Duoasa/antigravity-quantum-pixel-picker/issues)
 
@@ -25,10 +25,10 @@
 
 </div>
 
-> **非官方社区项目与商标免责声明 (Non-Affiliation Disclaimer)**
+> [!NOTE]
+> **非官方插件与使用提示**
 >
-> **Antigravity Quantum Pixel Model Picker is an independent open-source project and is not affiliated with or endorsed by Google LLC.**
-> 本项目为独立开源社区插件，与 Google LLC 无任何隶属、赞助或官方背书关系；文中提及的 “Antigravity” 与 “Google” 仅作兼容性说明用途。
+> 本项目为独立开源社区的界面美化插件，与 Google LLC 无隶属或官方背书关系。插件仅通过本机 `127.0.0.1` CDP 注入前端样式与交互脚本以美化模型选择器，不修改 `app.asar`、不触碰 OAuth 凭证，也不会发起额外的模型调用。由于运行时 UI 注入并非 Antigravity 官方支持的扩展方式，客户端更新后可能失效，且在服务条款层面存在一定灰色地带，请按需自行评估使用；随时可执行 `npm run remove` 与 `npm run uninstall:plugin` 一键恢复原生界面。
 
 ---
 
