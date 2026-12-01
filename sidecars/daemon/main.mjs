@@ -1,4 +1,6 @@
 import path from 'node:path';
+import { createUsageReader } from '../../src/cli-usage.mjs';
+import { createUsageChannel } from './usage-channel.mjs';
 import { fileURLToPath } from 'node:url';
 import {
   buildInjectBundle,
@@ -15,6 +17,7 @@ const PLUGIN_ROOT = path.resolve(__dirname, '..', '..');
 
 const POLL_INTERVAL_MS = 2500;
 const attached = new Map();
+const readUsage = createUsageReader(process.argv[2]);
 let running = true;
 let pollTimer = null;
 
@@ -28,7 +31,7 @@ async function attachTarget(target, bundle) {
   try {
     if (!entry || entry.session.closed) {
       const session = await CdpSession.connect(target.webSocketDebuggerUrl, 3000);
-      entry = { session, scriptId: null, hash: null };
+      entry = { session, scriptId: null, hash: null, ensureUsage: createUsageChannel(session, readUsage) };
       session.onClose = () => {
         if (attached.get(id) === entry) attached.delete(id);
       };
@@ -36,6 +39,7 @@ async function attachTarget(target, bundle) {
       await session.send('Page.enable');
     }
     const status = await ensurePickerInTarget(entry, bundle);
+    await entry.ensureUsage().catch(() => {});
     if (status) log(`Target "${target.title || target.url}": ${status} (${bundle.hash})`);
   } catch (err) {
     entry?.session.close();

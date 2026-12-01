@@ -459,7 +459,7 @@ test('top tab switcher toggles between Models and Usage views and renders quota 
   ctrl.open(trigger);
   assert.equal(ctrl.getState().activeTab, 'models');
   assert.equal(quotaCalls, 0);
-  assert.equal(doc.body.querySelectorAll('.acp-usage-refresh').length, 0);
+  assert.equal(doc.body.querySelector('.acp-usage-refresh').hidden, true);
 
   const tabs = doc.body.querySelectorAll('.acp-tab');
   assert.equal(tabs.length, 2);

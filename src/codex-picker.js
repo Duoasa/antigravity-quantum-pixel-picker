@@ -64,6 +64,12 @@
         noContext: '未读取到宿主模型上下文',
         tabModels: '模型',
         tabUsage: '用量',
+        refreshUsage: '用官方 CLI 刷新用量',
+        cliSource: 'CLI 账户',
+        cliAccountHint: '显示 CLI 登录账户的额度，桌面端可能使用其他账户。',
+        cliOld: '请将 Antigravity CLI 升级至 1.1.11 或更高版本。',
+        cliMissing: '未找到 agy。安装 Antigravity CLI 后重试。',
+        cliFailed: '刷新失败，请确认 CLI 已登录后重试。',
         usageUnavailable: '暂无可用用量数据',
         openNativeMenu: '打开原生菜单查看',
         weeklyLimit: '每周额度',
@@ -89,6 +95,12 @@
       noContext: 'Model context unavailable',
       tabModels: 'Models',
       tabUsage: 'Usage',
+      refreshUsage: 'Refresh usage with the official CLI',
+      cliSource: 'CLI account',
+      cliAccountHint: 'Quotas are from the CLI sign-in, which may differ from the desktop account.',
+      cliOld: 'Update Antigravity CLI to 1.1.11 or later.',
+      cliMissing: 'Install the Antigravity CLI to refresh.',
+      cliFailed: 'Refresh failed. Check your CLI sign-in and try again.',
       usageUnavailable: 'Usage data unavailable',
       openNativeMenu: 'Open native menu',
       weeklyLimit: 'Weekly Limit',
@@ -99,6 +111,27 @@
       creditsLabel: 'Credits',
       resetsSoon: 'Resets soon',
     };
+  }
+
+  function createSvgRefresh(doc) {
+    const svg = doc.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    const p1 = doc.createElementNS(SVG_NS, 'path');
+    p1.setAttribute('d', 'M13.25 8a5.25 5.25 0 1 1-1.35-3.52');
+    p1.setAttribute('stroke', 'currentColor');
+    p1.setAttribute('stroke-width', '1.5');
+    p1.setAttribute('stroke-linecap', 'round');
+    const p2 = doc.createElementNS(SVG_NS, 'path');
+    p2.setAttribute('d', 'M13.25 2.75v2.75H10.5');
+    p2.setAttribute('stroke', 'currentColor');
+    p2.setAttribute('stroke-width', '1.5');
+    p2.setAttribute('stroke-linecap', 'round');
+    p2.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(p1);
+    svg.appendChild(p2);
+    return svg;
   }
 
   function localizeGroupName(name, t) {
@@ -222,6 +255,10 @@
     let modelsPaneEl = null;
     let usagePaneEl = null;
     let usageHeadEl = null;
+    let usageRefreshBtnEl = null;
+    let cliStatus = '';
+    let cliPending = false;
+    let cliTimer;
     let usageTierWrapEl = null;
     let usageBodyEl = null;
     let searchWrapEl = null;
@@ -792,7 +829,16 @@
       const data = cachedQuota;
 
       usageTierWrapEl.textContent = '';
-      const tier = data?.tier || bridge.extractTierSummary?.(liveCtx?.userStatus) || null;
+      const fromCli = data?.source === 'cli';
+      const tier = fromCli ? null : data?.tier || bridge.extractTierSummary?.(liveCtx?.userStatus);
+      if (fromCli || cliStatus) {
+        const source = doc.createElement('span');
+        source.className = 'acp-cli-status';
+        source.setAttribute('role', 'status');
+        source.textContent = [fromCli && t.cliSource, cliStatus].filter(Boolean).join(' · ');
+        if (fromCli) source.title = t.cliAccountHint;
+        usageTierWrapEl.appendChild(source);
+      }
       let hasTierInfo = false;
       if (tier?.tierName) {
         const pill = doc.createElement('span');
@@ -809,7 +855,11 @@
         hasTierInfo = true;
       }
       if (usageHeadEl) {
-        usageHeadEl.style.display = hasTierInfo ? '' : 'none';
+        const ready = doc.documentElement?.getAttribute('data-ag-cli-usage') === 'ready';
+        usageRefreshBtnEl.hidden = !ready;
+        usageRefreshBtnEl.disabled = cliPending;
+        usageRefreshBtnEl.setAttribute('data-loading', cliPending ? '1' : '0');
+        usageHeadEl.style.display = hasTierInfo || ready || fromCli || cliStatus ? '' : 'none';
       }
 
       usageBodyEl.textContent = '';
@@ -924,6 +974,37 @@
       }
     }
 
+    function onCliUsage(event) {
+      if (!isOpen || event.target !== usageRefreshBtnEl) return;
+      let update;
+      try { update = JSON.parse(event.detail); } catch { return; }
+      if (!update || typeof update !== 'object') return;
+      const t = resolveLocale(doc, win);
+      win.clearTimeout?.(cliTimer);
+      if (update.loading) {
+        // An earlier passive read must not replace the result of this click.
+        quotaReqSeq++;
+        isQuotaLoading = false;
+        cliStatus = '';
+        cliPending = true;
+        cliTimer = win.setTimeout(() => {
+          cliPending = false;
+          cliStatus = t.cliFailed;
+          renderUsagePane();
+        }, 25000);
+      } else {
+        cliPending = false;
+        if (update.data?.groups?.length) {
+          cachedQuota = { ...bridge.normalizeQuotaSummary(update.data, null), source: 'cli' };
+          cliStatus = '';
+        } else {
+          const messages = { 'missing-cli': t.cliMissing, 'old-cli': t.cliOld };
+          cliStatus = messages[update.error] || t.cliFailed;
+        }
+      }
+      renderUsagePane();
+    }
+
     function loadUsageQuota() {
       if (!liveCtx || typeof bridge.fetchHostQuotaSummary !== 'function') {
         renderUsagePane();
@@ -933,9 +1014,9 @@
       const now = Date.now();
       const cacheFresh =
         cachedQuota &&
-        (cachedQuota.source === 'rpc' || cachedQuota.source === 'cache') &&
+        ['rpc', 'cache', 'cli'].includes(cachedQuota.source) &&
         now - (cachedQuota.fetchedAt || 0) < QUOTA_CACHE_TTL_MS;
-      if (cacheFresh || isQuotaLoading) {
+      if (cacheFresh || isQuotaLoading || cliPending) {
         renderUsagePane();
         return;
       }
@@ -1204,7 +1285,16 @@
       usageTierWrapEl = doc.createElement('div');
       usageTierWrapEl.className = 'acp-usage-tier-wrap';
 
+      usageRefreshBtnEl = doc.createElement('button');
+      usageRefreshBtnEl.type = 'button';
+      usageRefreshBtnEl.className = 'acp-usage-refresh';
+      usageRefreshBtnEl.hidden = true;
+      usageRefreshBtnEl.title = t.refreshUsage;
+      usageRefreshBtnEl.setAttribute('aria-label', t.refreshUsage);
+      usageRefreshBtnEl.appendChild(createSvgRefresh(doc));
+      usageRefreshBtnEl.addEventListener('ag-cli-usage', onCliUsage);
       usageHeadEl.appendChild(usageTierWrapEl);
+      usageHeadEl.appendChild(usageRefreshBtnEl);
       usagePaneEl.appendChild(usageHeadEl);
 
       usageBodyEl = doc.createElement('div');
@@ -1271,6 +1361,10 @@
       tabUsageBtnEl = null;
       modelsPaneEl = null;
       usagePaneEl = null;
+      win.clearTimeout?.(cliTimer);
+      cliPending = false;
+      cliStatus = '';
+      usageRefreshBtnEl = null;
       usageHeadEl = null;
       usageTierWrapEl = null;
       usageBodyEl = null;
@@ -1414,6 +1508,7 @@
       }
     }
 
+    doc.addEventListener('ag-cli-usage-ready', renderUsagePane);
     doc.addEventListener('pointerdown', onTriggerEvent, true);
     doc.addEventListener('pointercancel', onPointerCancel, true);
     doc.addEventListener('mousedown', onTriggerEvent, true);
@@ -1443,6 +1538,7 @@
         if (isDestroyed) return;
         isDestroyed = true;
         close();
+        doc.removeEventListener('ag-cli-usage-ready', renderUsagePane);
         doc.removeEventListener('pointerdown', onTriggerEvent, true);
         doc.removeEventListener('pointercancel', onPointerCancel, true);
         doc.removeEventListener('mousedown', onTriggerEvent, true);
