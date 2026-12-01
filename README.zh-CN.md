@@ -89,7 +89,7 @@
   - 写回优先调用宿主 `setModelConfigByLabelForConversation`，依次降级至 `unwrappedSetSelectedModel`（带编辑器防抢焦点保护）与 `setCurrentModelConfigByLabel`；
   - 独立 `localStorage` 键（`ag.codexModelPicker.effortMemory.v1`）分别记忆普通模型与 Orchestrator 规划核的上次思考档位。
 - **零改包安全边界（`src/cdp-core.mjs` & `sidecars/daemon/main.mjs`）**：
-  - 仅连接本机 `127.0.0.1` 的 `DevToolsActivePort`，仅使用 `Page.*` 与 `Runtime.evaluate` 白名单方法，不触碰 `app.asar`、不读写宿主 SQLite 数据库、无任何外部网络请求。
+  - 桌面集成使用本机回环 CDP。点击用量页的刷新按钮时，守护进程运行官方 CLI 的只读 `/usage` 命令。由 CLI 向 Google 查询该账号的每周与 5 小时额度。[官方 CLI 用量文档](https://antigravity.google/docs/cli/commands/usage)
 
 </details>
 
@@ -101,6 +101,7 @@
 
 - **Node.js `>= 22.0.0`**（仅使用内置 `WebSocket`、`fetch` 与 `node:test`，**零外部 npm 依赖**，无需执行 `npm install`）
 - **Antigravity 桌面端**（`v2.33.0+` 需带 `--remote-debugging-port=0` 启动以开启本机回环调试端口）
+- **手动刷新用量**需要安装并登录官方 Antigravity CLI 1.1.11 或更高版本。常驻守护进程连接到本机 HTTPS 桌面窗口后，按钮会出现在「用量」页。打开页面时优先使用 5 分钟缓存，点击刷新后显示「CLI 账户」，桌面端和 CLI 可以登录不同账号。
 
 ### 方式一：部署为 Antigravity 原生常驻插件（推荐）
 
@@ -165,6 +166,7 @@ npm run status
 
 - **核对 `--status` 输出**：确认返回 JSON 中 `installed: true` 且 `sidecarEnabled: true`；
   - `debugEndpointReachable` 显示调试端口能否连接。`windows` 列出每个匹配窗口的选择器状态和代码哈希。`mounted` 表示已经挂载，`waiting-for-dom` 表示正在等待页面加载。
+  - 覆盖升级后，可检查 `windows[].manualRefreshReady` 和 `cliPath`。窗口已挂载但缺少按钮时，重启选择器的守护进程，或带调试参数重新打开 Antigravity。再次运行安装脚本可更新 CLI 路径，并保留其他插件配置。
   - 若 `debugPort: null`，说明当前运行中的 Antigravity 未带 `--remote-debugging-port=0` 启动（常见于客户端在线自动更新后裸启），完全退出（macOS `⌘Q`）后按上面带参命令重开即可。
 - **一键干净卸载**：
   ```bash

@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { createUsageChannel } from '../sidecars/daemon/usage-channel.mjs';
 import { buildInjectBundle, CdpSession, ensurePickerInTarget, listEligiblePages, readDebugPort } from '../src/cdp-core.mjs';
 
 async function waitFor(read) {
@@ -31,7 +32,7 @@ test('a real Chromium reload restores the picker and routes input to the current
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'picker-browser-'));
   const profile = path.join(dir, 'profile');
   const fixture = path.join(dir, 'antigravity.html');
-  await fs.writeFile(fixture, `<!doctype html><title>Antigravity test</title>
+  await fs.writeFile(fixture, `<!doctype html><html lang="en"><title>Antigravity test</title>
     <button data-testid="model-selector-trigger" onclick="nativeClicks++">Model</button>
     <script>
       let nativeClicks = 0;
@@ -85,4 +86,59 @@ test('a real Chromium reload restores the picker and routes input to the current
   await session.evaluate('window.__agCodexModelPicker.destroy()');
   await ensurePickerInTarget(entry, bundle);
   await waitFor(isMounted);
+  await t.test('manual refresh uses a trusted click and delivers quota only to the requesting document', async () => {
+    const localPage = 'https://127.0.0.1/quantum-picker-test';
+    const html = await fs.readFile(fixture, 'base64');
+    await session.send('Fetch.enable', { patterns: [{ urlPattern: localPage }] });
+    session.on('Fetch.requestPaused', ({ requestId }) => {
+      void session.send('Fetch.fulfillRequest', { requestId, responseCode: 200,
+        responseHeaders: [{ name: 'Content-Type', value: 'text/html' }], body: html });
+    });
+    await session.send('Page.navigate', { url: localPage });
+    await waitFor(isMounted);
+    let reads = 0;
+    let complete;
+    const ensureUsage = createUsageChannel(session, () => {
+      reads++;
+      return new Promise(resolve => { complete = resolve; });
+    });
+    await ensureUsage();
+    await session.evaluate(button + '.click()');
+    await session.evaluate("document.querySelector('[data-tab=usage]').click()");
+    const refresh = 'document.querySelector(".acp-usage-refresh")';
+    assert.equal(await session.evaluate(refresh + '.hidden'), false);
+    await session.evaluate(refresh + '.click()');
+    assert.equal(reads, 0);
+    async function clickRefresh() {
+      await delay(120);
+      const xy = await session.evaluate('(() => { const r = ' + refresh + '.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()');
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await session.send('Input.dispatchMouseEvent', { type, ...xy, button: 'left', clickCount: 1 });
+      }
+    }
+    await clickRefresh();
+    await waitFor(() => reads === 1);
+    assert.equal(await session.evaluate(refresh + '.disabled'), true);
+    await clickRefresh();
+    assert.equal(reads, 1);
+    complete({ data: { groups: [{ displayName: 'CLI example', buckets: [{ displayName: 'Weekly', remainingFraction: 0.42 }] }] } });
+    await waitFor(() => session.evaluate('document.querySelector(".acp-usage-bucket-pct")?.textContent === "42%"'));
+    assert.equal(await session.evaluate(refresh + '.disabled'), false);
+    assert.match(await session.evaluate('document.querySelector(".acp-usage-tier-wrap").textContent'), /CLI/);
+    await clickRefresh();
+    await waitFor(() => reads === 2);
+    complete({ error: 'missing-cli' });
+    await waitFor(() => session.evaluate('document.querySelector(".acp-usage-tier-wrap").textContent.includes("Install")'));
+    assert.equal(await session.evaluate('document.querySelector(".acp-usage-bucket-pct").textContent'), '42%');
+    await clickRefresh();
+    await waitFor(() => reads === 3);
+    await session.send('Page.reload');
+    await waitFor(isMounted);
+    complete({ data: { groups: [{ displayName: 'Stale document', buckets: [] }] } });
+    await ensureUsage();
+    await session.evaluate(button + '.click()');
+    await session.evaluate("document.querySelector('[data-tab=usage]').click()");
+    assert.equal(await session.evaluate('document.querySelector(".acp-usage-bucket-pct")?.textContent || null'), null);
+    assert.equal(reads, 3);
+  });
 });

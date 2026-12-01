@@ -89,7 +89,7 @@ When `Orchestrator` is selected, planner chips appear inline and stay synced wit
   - Commits via `setModelConfigByLabelForConversation`, falling back to `unwrappedSetSelectedModel` (with composer focus-steal protection) and `setCurrentModelConfigByLabel`.
   - Persists per-model and Orchestrator effort preferences in `localStorage` (`ag.codexModelPicker.effortMemory.v1`).
 - **Zero-ASAR Safety Boundaries (`src/cdp-core.mjs` & `sidecars/daemon/main.mjs`)**:
-  - Connects strictly to loopback `127.0.0.1` via `DevToolsActivePort`, using only `Page.*` and `Runtime.evaluate`. Never modifies `app.asar`, never reads host SQLite files, and makes zero external network requests.
+  - The desktop integration connects over loopback CDP. A manual refresh in a desktop Usage tab runs the signed-in Antigravity CLI’s read-only `/usage` command. The CLI contacts Google and returns the CLI account's weekly and five-hour quota groups. [Official CLI usage documentation](https://antigravity.google/docs/cli/commands/usage)
 
 </details>
 
@@ -101,6 +101,7 @@ When `Orchestrator` is selected, planner chips appear inline and stay synced wit
 
 - **Node.js `>= 22.0.0`** (uses built-in `WebSocket`, `fetch`, and `node:test` — **zero external npm dependencies**, no `npm install` needed)
 - **Antigravity Desktop** (`v2.33.0+` launched with `--remote-debugging-port=0` for loopback CDP)
+- **Optional for manual refresh** — sign in once with the official Antigravity CLI (1.1.11 or later). The refresh button is available with the persistent sidecar in the loopback HTTPS desktop window. Opening Usage reuses the desktop quota cache for five minutes. Clicking refresh shows **CLI account** because the CLI and desktop sign-ins can differ.
 
 ### Option 1: Install as a Persistent Antigravity Sidecar Plugin (Recommended)
 
@@ -163,6 +164,7 @@ npm run status
 
 - Check `--status` JSON: confirm `installed: true` and `sidecarEnabled: true`.
   - `debugEndpointReachable` checks the live connection. Each eligible window in `windows` reports its picker status and bundle hash. A healthy window reports `mounted`; `waiting-for-dom` means the page is still loading.
+  - After an upgrade, check `windows[].manualRefreshReady` and `cliPath`. If the window is mounted but the button is missing, restart the picker sidecar or relaunch Antigravity with the debug flag. Re-running the installer updates the pinned CLI path and preserves other plugin settings.
   - If `debugPort` is `null`, quit Antigravity (`⌘Q` on macOS) and relaunch with `--remote-debugging-port=0`.
 - **Clean uninstall**:
   ```bash
